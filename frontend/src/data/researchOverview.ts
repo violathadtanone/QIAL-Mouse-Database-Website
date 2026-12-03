@@ -8,9 +8,14 @@ import type {
   Study,
   StudySummary,
 } from '../types/research'
+import { selectedMRIRecords } from './prototypeImaging'
 
 const PAGE_SIZE = 500
 const MAX_PAGES = 100
+type OverviewImage = Pick<
+  ImageRecord,
+  'image_id' | 'animal_id' | 'img_source' | 'image_type' | 'label' | 'precomputed'
+>
 
 export async function collectPages<T>(
   fetchPage: (from: number, to: number) => Promise<T[]>,
@@ -63,11 +68,11 @@ export async function getOverview(): Promise<Overview> {
         if (error) throw readableError()
         return data ?? []
       }),
-      collectPages<{ image_id: string; animal_id: string | null }>(
+      collectPages<OverviewImage>(
         async (from, to) => {
           const { data, error } = await db
             .from('Image')
-            .select('image_id,animal_id')
+            .select('image_id,animal_id,img_source,image_type,label,precomputed')
             .order('image_id')
             .range(from, to)
           if (error) throw readableError()
@@ -101,6 +106,7 @@ export async function getOverview(): Promise<Overview> {
   return {
     animalCount: ids.size,
     imageCount: imageCountResult.count,
+    selectedMRIRecordCount: selectedMRIRecords(images).length,
     imagedAnimalCount: new Set(
       images
         .filter((i) => i.animal_id && ids.has(i.animal_id))

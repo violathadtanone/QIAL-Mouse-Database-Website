@@ -62,15 +62,19 @@ describe('research interface states', () => {
     vi.mocked(getOverview).mockResolvedValue({
       animalCount: 1307,
       imageCount: 1167,
+      selectedMRIRecordCount: 46,
       imagedAnimalCount: 491,
       studyCount: 3,
       studies: [],
     })
     wrapper(<ResearchStats />)
-    expect(await screen.findByText('1,167')).toBeInTheDocument()
+    expect(await screen.findByText('1,307')).toBeInTheDocument()
+    expect(screen.getByText('46')).toBeInTheDocument()
     expect(screen.getByText('491')).toBeInTheDocument()
-    expect(screen.getByText('Imaging records')).toBeInTheDocument()
+    expect(screen.getByText('Selected MRI records')).toBeInTheDocument()
     expect(screen.getByText('Animals with imaging')).toBeInTheDocument()
+    expect(screen.getByText(/Selected collection from 1,167 full-catalog image records/)).toBeInTheDocument()
+    expect(screen.getByText(/Full research database; not only the selected MRI collection/)).toBeInTheDocument()
   })
   it('shows loading statistics without invented zero counts', () => {
     vi.mocked(getOverview).mockImplementation(() => new Promise(() => {}))
@@ -91,6 +95,7 @@ describe('research interface states', () => {
     vi.mocked(getOverview).mockResolvedValue({
       animalCount: 9,
       imageCount: 5,
+      selectedMRIRecordCount: 1,
       imagedAnimalCount: 4,
       studyCount: 1,
       studies: [],
@@ -102,6 +107,7 @@ describe('research interface states', () => {
     vi.mocked(getOverview).mockResolvedValue({
       animalCount: 0,
       imageCount: 0,
+      selectedMRIRecordCount: 0,
       imagedAnimalCount: 0,
       studyCount: 0,
       studies: [],

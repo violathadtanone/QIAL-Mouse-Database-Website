@@ -34,6 +34,7 @@ export interface StudySummary extends Study {
 export interface Overview {
   animalCount: number
   imageCount: number
+  selectedMRIRecordCount: number
   imagedAnimalCount: number
   studyCount: number
   studies: StudySummary[]

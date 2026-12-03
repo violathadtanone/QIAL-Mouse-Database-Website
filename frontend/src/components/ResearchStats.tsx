@@ -14,9 +14,29 @@ export function ResearchStats() {
       </div>
     )
   const stats = [
-    ['Animal records', query.data?.animalCount, 'dna'],
-    ['Imaging records', query.data?.imageCount, 'layers'],
-    ['Animals with imaging', query.data?.imagedAnimalCount, 'brain'],
+    {
+      id: 'animals',
+      label: 'Animal records',
+      count: query.data?.animalCount,
+      detail: 'distinct animal IDs',
+      icon: 'dna',
+    },
+    {
+      id: 'selected-mri',
+      label: 'Selected MRI records',
+      count: query.data?.selectedMRIRecordCount,
+      detail: query.data
+        ? `Selected collection from ${query.data.imageCount.toLocaleString('en-US')} full-catalog image records`
+        : 'Selected MRI collection',
+      icon: 'layers',
+    },
+    {
+      id: 'imaged-animals',
+      label: 'Animals with imaging',
+      count: query.data?.imagedAnimalCount,
+      detail: 'Full research database; not only the selected MRI collection',
+      icon: 'brain',
+    },
   ] as const
   return (
     <section
@@ -31,8 +51,8 @@ export function ResearchStats() {
           <strong>Live record counts</strong>
         </div>
         <div className="stats-grid">
-          {stats.map(([label, count, icon]) => (
-            <div className="stat" key={label}>
+          {stats.map(({ id, label, count, detail, icon }) => (
+            <div className={`stat stat-${id}`} key={id}>
               <Icon name={icon} />
               <strong>
                 {count === undefined ? (
@@ -42,6 +62,7 @@ export function ResearchStats() {
                 )}
               </strong>
               <span>{label}</span>
+              <small>{detail}</small>
             </div>
           ))}
         </div>

@@ -4,7 +4,7 @@ import { ScanPreview } from '../components/ScanPreview'
 
 export function Home() {
   return (
-    <>
+    <div className="home-page">
       <section className="neuro-home">
         <div className="container home-hero-grid">
           <div className="home-heading">
@@ -17,16 +17,25 @@ export function Home() {
               <span>Research Database</span>
             </h1>
             <p>
-              An openly accessible, image-centric resource connecting small
-              animal imaging with recorded characteristics, behavior, and
-              anatomical measurements where available.
+              Developed by the Quantitative Imaging and Analysis Lab at Duke
+              University, QIAL-DB supports research and education through
+              access to small-animal imaging and recorded characteristics,
+              behavior, and anatomical measurements where available.
             </p>
+            <a
+              className="text-link home-lab-link"
+              href="https://sites.duke.edu/qial/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Learn about QIAL research ↗
+            </a>
             <nav className="home-explore-actions" aria-label="Explore QIAL-DB">
               <Link to="/database" className="button button-primary">
                 Explore Database
               </Link>
               <Link to="/imaging" className="button button-outline">
-                Explore Imaging
+                Explore MRI Imaging
               </Link>
             </nav>
             <div className="home-context">
@@ -45,25 +54,49 @@ export function Home() {
 
         <ResearchStats />
       </section>
-
-      <section className="container home-about">
-        <span className="eyebrow">ABOUT THE DATABASE</span>
-        <div>
-          <p>
-            Developed by the Quantitative Imaging and Analysis Lab at Duke
-            University, QIAL-DB supports research and education through access
-            to small animal imaging and associated research information.
-          </p>
-          <a
-            className="text-link"
-            href="https://sites.duke.edu/qial/"
-            target="_blank"
-            rel="noreferrer"
-          >
-            Scientific context and laboratory research ↗
-          </a>
+      <section className="home-contact-section">
+        <div className="container home-contact-grid">
+          <article>
+            <span className="eyebrow">ABOUT THE LAB</span>
+            <h2>About QIAL</h2>
+            <p>
+              The Quantitative Imaging and Analysis Lab at Duke University
+              integrates biomedical imaging, genetics and behavioral research
+              to investigate brain structure, connectivity and neurological
+              conditions.
+            </p>
+            <a
+              className="button button-primary"
+              href="https://sites.duke.edu/qial/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Visit QIAL Website
+            </a>
+          </article>
+          <article>
+            <span className="eyebrow">DUKE UNIVERSITY</span>
+            <h2>Contact Us</h2>
+            <p className="contact-name">Professor Alexandra Badea</p>
+            <p className="contact-role">
+              Associate Professor in Radiology, Neurology and Biomedical
+              Engineering
+            </p>
+            <p>Duke University</p>
+            <a className="contact-email" href="mailto:alexandra.badea@duke.edu">
+              alexandra.badea@duke.edu
+            </a>
+            <a
+              className="button button-outline"
+              href="https://bme.duke.edu/people/alexandra-badea/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Faculty Profile
+            </a>
+          </article>
         </div>
       </section>
-    </>
+    </div>
   )
 }

@@ -1,55 +1,20 @@
 import type { ImageRecord } from '../types/research'
+import prototypeManifest from './prototype_imaging_sources.json'
 
-const prototypeSources = new Set([
-  'N57437_fa',
-  'N57442_fa',
-  'N57446_fa',
-  'N57447_fa',
-  'N57449_fa',
-  'N57451_fa',
-  'N57496_fa',
-  'N57498_fa',
-  'N57500_fa',
-  'N57502_fa',
-  'N57513_fa',
-  'N57515_fa',
-  'N58361_fa',
-  'A21090610_T1',
-  'A21090610_T1map',
-  'A22090504_T1map_diastole',
-  'A22011003_T1map',
-  'A22020715_T1map',
-  'A23011803_T1map',
-  'A21100404_T1map',
-  'A21100405_T1map',
-  'A21100407_T1map',
-  'A21100408_T1map',
-  'A21100409_T1map',
-  'A21100410_T1map',
-  'A21100411_T1map',
-  'A21100412_T1map',
-  'A21100413_T1map',
-  'A21100414_T1map',
-  'A21100415_T1map',
-  'A21100416_T1map',
-  'A21112201_T1map',
-  'A21112202_T1map',
-  'A21112203_T1map',
-  'A21112204_T1map',
-  'A21112205_T1map',
-  'A21112206_T1map',
-  'A21112207_T1map',
-  'A21112208_T1map',
-  'A21112209_T1map',
-  'A21112210_T1map',
-  'A21112211_T1map',
-  'A21112212_T1map',
-  'A21112213_T1map',
-  'A21112214_T1map',
-  'A21112215_T1map',
-])
+const prototypeSources = new Set(prototypeManifest.sources)
 
 const knownUnusableSources = new Set(['A21090607_T1map'])
+type SelectedMRIFields = Pick<
+  ImageRecord,
+  'image_id' | 'img_source' | 'image_type' | 'label' | 'precomputed'
+>
+
+export function isDerivedSegmentationRecord(
+  image: Pick<ImageRecord, 'label'>,
+): boolean {
+  const label = image.label.trim().toLowerCase()
+  return label === 'labels' || label === 'segmentation'
+}
 
 export type AnimalMRIAvailability =
   | 'available'
@@ -57,11 +22,14 @@ export type AnimalMRIAvailability =
   | 'not-in-collection'
   | 'visualization-unavailable'
 
-export function selectedMRIRecords(images: ImageRecord[]) {
-  const selected = new Map<string, ImageRecord>()
+export function selectedMRIRecords<T extends SelectedMRIFields>(
+  images: readonly T[],
+): T[] {
+  const selected = new Map<string, T>()
   for (const image of images) {
     if (
       image.image_type !== 'MRI' ||
+      isDerivedSegmentationRecord(image) ||
       !image.precomputed ||
       !prototypeSources.has(image.img_source)
     ) {
@@ -82,7 +50,10 @@ export function animalMRIAvailability(
   animalId: string,
 ): AnimalMRIAvailability {
   const records = images.filter(
-    (image) => image.animal_id === animalId && image.image_type === 'MRI',
+    (image) =>
+      image.animal_id === animalId &&
+      image.image_type === 'MRI' &&
+      !isDerivedSegmentationRecord(image),
   )
   if (!records.length) return 'not-available'
   if (selectedMRIRecords(records).length) return 'available'

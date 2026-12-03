@@ -3,10 +3,12 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import type { ImageRecord } from '../types/research'
 import { cloudJson, MissingCloudObject, originalFilename, originalFileUrl, UnusableCloudVolume, useViewerMetadata } from '../data/imagingAvailability'
+import { isDerivedSegmentationRecord } from '../data/prototypeImaging'
 import { prepareNeuroglancer } from '../utils/neuroglancerState'
 
 export function ImagingActions({ image, images, details = true }: { image: ImageRecord; images: ImageRecord[]; details?: boolean }) {
   const metadata = useViewerMetadata(image)
+  const isSegmentation = isDerivedSegmentationRecord(image)
   const [busy,setBusy] = useState(false), [notice,setNotice] = useState(''), [overlay,setOverlay] = useState(true)
   const [prepared,setPrepared] = useState<string | null>(null)
   let fileUrl: string | null = null, filename = ''
@@ -39,9 +41,9 @@ export function ImagingActions({ image, images, details = true }: { image: Image
     : metadata.isSuccess
       ? 'Interactive visualization available'
       : metadata.error instanceof UnusableCloudVolume
-        ? `${image.label === 'Labels' ? 'Segmentation' : 'MRI'} visualization unavailable — the stored volume has no usable intensity range.`
+        ? `${isSegmentation ? 'Segmentation' : 'MRI'} visualization unavailable — the stored volume has no usable intensity range.`
         : metadata.error instanceof MissingCloudObject
-          ? `${image.label === 'Labels' ? 'Segmentation' : 'MRI'} visualization unavailable — precomputed volume not found.`
+          ? `${isSegmentation ? 'Segmentation' : 'MRI'} visualization unavailable — precomputed volume not found.`
           : 'Interactive visualization availability could not be checked.'
   const originalMessage = !filename
     ? 'Original-file link unavailable.'
@@ -56,7 +58,7 @@ export function ImagingActions({ image, images, details = true }: { image: Image
     <p className={`availability ${metadata.isSuccess ? 'availability-ready' : ''}`} role="status">{availability}</p>
     {metadata.isError && !(metadata.error instanceof MissingCloudObject) && !(metadata.error instanceof UnusableCloudVolume) && <button className="text-button" onClick={() => void metadata.refetch()}>Retry availability check</button>}
     {original.isError && !(original.error instanceof MissingCloudObject) && <button className="text-button" onClick={() => void original.refetch()}>Retry original-file check</button>}
-    {image.label_image && image.label !== 'Labels' && <label className="overlay-choice"><input type="checkbox" checked={overlay} onChange={event => setOverlay(event.target.checked)} /> Include compatible segmentation overlay</label>}
+    {image.label_image && !isSegmentation && <label className="overlay-choice"><input type="checkbox" checked={overlay} onChange={event => setOverlay(event.target.checked)} /> Include compatible segmentation overlay</label>}
     <div className="scan-actions-row">
       <button className="button button-primary" disabled={!metadata.data || busy} onClick={() => void openViewer()}>{busy ? 'Preparing viewer…' : 'Open in Neuroglancer'}</button>
       {fileUrl && original.isSuccess ? <a className="button button-outline" href={fileUrl} download={filename}>{image.file_type.startsWith('nii') ? 'Download NIfTI' : 'Download Original'}</a> : <span className="small-copy" role="status">{originalMessage}</span>}

@@ -3,6 +3,7 @@
 /QIAL-DB-main_ChaiaEran/
 production-qial-backup.sql
 qial-supabase.sql
+/*.csv
 .env
 .env.local
 qial_log0-768x478.jpg
@@ -13,6 +14,10 @@ Brain-Color-MRI-Scan.jpg
 /frontend/dist/
 /frontend/coverage/
 /artifacts/
+/airflow/.airflow/
+/python/data/raw/
+/python/data/processed/
+/python/data/imaging/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

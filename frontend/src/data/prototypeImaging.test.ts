@@ -38,6 +38,16 @@ describe('prototype imaging collection', () => {
     expect(records[0].image_id).toBe('a-original')
   })
 
+  it('does not count derived segmentation records as MRI acquisitions', () => {
+    const derived = [
+      image({ image_id: 'labels', label: 'Labels' }),
+      image({ image_id: 'segmentation', label: 'segmentation' }),
+    ]
+
+    expect(selectedMRIRecords(derived)).toHaveLength(0)
+    expect(animalMRIAvailability(derived, 'animal-1')).toBe('not-available')
+  })
+
   it('distinguishes selected, absent, outside-collection, and unusable MRI states', () => {
     expect(animalMRIAvailability([image()], 'animal-1')).toBe('available')
     expect(animalMRIAvailability([], 'animal-1')).toBe('not-available')

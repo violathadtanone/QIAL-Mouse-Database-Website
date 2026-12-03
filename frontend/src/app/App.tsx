@@ -5,6 +5,7 @@ import { Database } from '../pages/Database'
 import { AnimalDetails } from '../pages/AnimalDetails'
 import { ScanDetails } from '../pages/ScanDetails'
 import { Imaging } from '../pages/Imaging'
+import { DataAnalysis } from '../pages/DataAnalysis'
 
 export function App() {
   return (
@@ -12,6 +13,7 @@ export function App() {
       <Route element={<SiteLayout />}>
         <Route index element={<Home />} />
         <Route path="database" element={<Database />} />
+        <Route path="analysis" element={<DataAnalysis />} />
         <Route path="animals/:animalId" element={<AnimalDetails />} />
         <Route path="imaging" element={<Imaging />} />
         <Route path="imaging/:imageId" element={<ScanDetails />} />

@@ -1,6 +1,6 @@
 :root {
-  --midnight: #101026;
-  --deep-indigo: #211d4b;
+  --midnight: #151b45;
+  --deep-indigo: #202c70;
   --indigo: #4338a8;
   --electric-blue: #3478f6;
   --cyan: #00b9f2;
@@ -36,6 +36,7 @@
   --gradient-hero: none;
   --gradient-digital: none;
   --gradient-panel: none;
+  --gradient-page: linear-gradient(135deg, var(--midnight) 0%, var(--deep-indigo) 62%, #25205f 100%);
   --shadow-card: 0 14px 34px rgb(16 16 38 / 10%);
   --shadow-imaging: 0 24px 58px rgb(16 16 38 / 24%);
   --shadow-menu: 0 12px 25px rgb(16 16 38 / 14%);
