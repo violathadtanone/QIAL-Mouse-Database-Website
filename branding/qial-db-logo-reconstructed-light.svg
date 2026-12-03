@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 768 250" role="img" aria-labelledby="title desc">
+  <title id="title">QIAL</title>
+  <desc id="desc">A light adapted QIAL mark with a cyan Q and white iAL lettering.</desc>
+  <g fill="none" stroke="#00b9f2" stroke-width="24">
+    <circle cx="126" cy="125" r="92"/>
+    <path stroke-linecap="square" d="M91 145 L194 236"/>
+  </g>
+  <text x="270" y="165" fill="#f4f3fc" font-family="Georgia, 'Times New Roman', serif" font-size="142" font-style="italic" letter-spacing="-10">iAL</text>
+</svg>

@@ -1,0 +1,294 @@
+{
+  "generated_at": "2026-12-03T05:32:51.626173+00:00",
+  "transformation_version": "1.0.0",
+  "source_tables": {
+    "Animal": {
+      "columns": [
+        "animal_id",
+        "genotype",
+        "sex",
+        "diet",
+        "lifestyle"
+      ],
+      "rows_extracted": 1307,
+      "row_cap_reached": false
+    },
+    "AnimalStudiesJoin": {
+      "columns": [
+        "animal_id",
+        "study_id"
+      ],
+      "rows_extracted": 2391,
+      "row_cap_reached": false
+    },
+    "Studies": {
+      "columns": [
+        "study_id",
+        "study_name"
+      ],
+      "rows_extracted": 3,
+      "row_cap_reached": false
+    },
+    "Image": {
+      "columns": [
+        "image_id",
+        "animal_id",
+        "img_source",
+        "image_type",
+        "label",
+        "vivo_status",
+        "file_type",
+        "study_id",
+        "label_image",
+        "precomputed"
+      ],
+      "rows_extracted": 1167,
+      "row_cap_reached": false
+    },
+    "MWM": {
+      "columns": [
+        "animal_id",
+        "MWM_id",
+        "trial",
+        "stage",
+        "test",
+        "duration",
+        "distance",
+        "mean_speed",
+        "ne_time",
+        "ne_distance",
+        "nw_time",
+        "nw_distance",
+        "se_time",
+        "se_distance",
+        "sw_time",
+        "sw_distance"
+      ],
+      "rows_extracted": 12007,
+      "row_cap_reached": false
+    },
+    "NOR": {
+      "columns": [
+        "animal_id",
+        "NOR_id",
+        "stage",
+        "trial",
+        "date",
+        "treatment",
+        "distance",
+        "time_freezing",
+        "time_mobile",
+        "recognition_index"
+      ],
+      "rows_extracted": 3426,
+      "row_cap_reached": false
+    },
+    "FC": {
+      "columns": [
+        "animal_id",
+        "FC_id",
+        "component_id",
+        "experiment",
+        "trial",
+        "box",
+        "freeze_count",
+        "time_freezing",
+        "pct_total_time_freezing",
+        "pct_component_time_freezing"
+      ],
+      "rows_extracted": 1210,
+      "row_cap_reached": false
+    },
+    "Metadata": {
+      "columns": [
+        "animal_id",
+        "metadata_id",
+        "type",
+        "roi",
+        "mouse_region",
+        "abbreviation",
+        "hemisphere",
+        "voxels",
+        "volume_mm3"
+      ],
+      "rows_extracted": 36852,
+      "row_cap_reached": false
+    },
+    "Gene": {
+      "columns": [
+        "gene"
+      ],
+      "rows_extracted": 44932,
+      "row_cap_reached": false
+    },
+    "DEG": {
+      "columns": [
+        "gene",
+        "comparison",
+        "baseMean",
+        "log2FoldChange",
+        "lfcSE",
+        "pvalue",
+        "padj",
+        "negLog10p"
+      ],
+      "rows_extracted": 22948,
+      "row_cap_reached": false
+    },
+    "Metadata Chunks": {
+      "columns": [
+        "prefix",
+        "metadata_id",
+        "mean",
+        "std",
+        "min",
+        "max",
+        "cov",
+        "nulls"
+      ],
+      "rows_extracted": 7355,
+      "row_cap_reached": false
+    },
+    "FC Component": {
+      "columns": [
+        "component_name",
+        "component_id",
+        "start_time",
+        "duration",
+        "start_frame",
+        "duration_frames"
+      ],
+      "rows_extracted": 10,
+      "row_cap_reached": false
+    },
+    "NOR Objects": {
+      "columns": [
+        "object",
+        "NOR_id",
+        "head_entries",
+        "head_time",
+        "latency_to_first_entry",
+        "time_mobile",
+        "time_immobile",
+        "in_zone_oriented_towards_centre",
+        "time_freezing",
+        "distance",
+        "average_speed",
+        "time_oriented_towards"
+      ],
+      "rows_extracted": 20556,
+      "row_cap_reached": false
+    }
+  },
+  "source_row_counts": {
+    "Animal": 1307,
+    "AnimalStudiesJoin": 2391,
+    "Studies": 3,
+    "Image": 1167,
+    "MWM": 12007,
+    "NOR": 3426,
+    "FC": 1210,
+    "Metadata": 36852,
+    "Gene": 44932,
+    "DEG": 22948,
+    "Metadata Chunks": 7355,
+    "FC Component": 10,
+    "NOR Objects": 20556
+  },
+  "processed_datasets": {
+    "animal_cohort": 1307,
+    "animal_study_memberships": 2391,
+    "image_records": 1167,
+    "prototype_image_records": 46,
+    "anatomical_measurement_details": 43707,
+    "fear_conditioning_details": 1210,
+    "novel_object_details": 20556,
+    "differential_expression_comparisons": 22948,
+    "behavior_mwm": 12007,
+    "behavior_nor": 3426,
+    "behavior_fc": 1210,
+    "regional_anatomy": 36852,
+    "metadata_chunk_summaries": 7355,
+    "animal_graph_features": 1307,
+    "data_quality_fields": 99,
+    "orphan_relationships": 11,
+    "duplicate_references": 12,
+    "pca_scores": 111,
+    "pca_loadings": 331,
+    "sql_animal_characteristics": 67,
+    "sql_data_quality": 9,
+    "sql_differential_expression": 2,
+    "sql_duplicate_references": 12,
+    "sql_fear_conditioning": 620,
+    "sql_imaging_coverage": 67,
+    "sql_imaging_types": 5,
+    "sql_metadata_chunk_summaries": 16,
+    "sql_morris_water_maze": 5000,
+    "sql_novel_object_recognition": 706,
+    "sql_regional_anatomy": 332,
+    "sql_relationship_integrity": 11,
+    "sql_study_memberships": 3
+  },
+  "metadata_chunks_sample": {
+    "sampling_unit": "metadata_id",
+    "sampling_method": "Deterministically select up to 500 eligible IDs with the lowest SHA-256 digest; query only their child summary rows.",
+    "eligible_metadata_ids": 36852,
+    "sampled_metadata_ids": 500,
+    "sampled_chunk_rows": 7355
+  },
+  "page_size": 500,
+  "maximum_rows_per_table": 100000,
+  "not_queried": {
+    "FC Batch": "Reported empty in the supplied dataset; not queried.",
+    "RNAseq": "Reported empty in the supplied dataset; not queried."
+  },
+  "limitations": [
+    "Data was read through the public Supabase REST API using reviewed columns.",
+    "Each table is paginated and capped; a cap breach stops extraction.",
+    "FC Batch and RNAseq were reported empty and were not queried.",
+    "Study membership and direct Image.study_id assignment are distinct relationships.",
+    "DEG rows are group comparisons and are not individual-animal expression data.",
+    "Categorical values beginning with # are retained in raw Parquet, marked invalid, and excluded from cleaned categorical fields.",
+    "Unparseable numeric values become null only in typed analytical datasets; original raw Parquet is unchanged.",
+    "One row per animal is used for Graph Maker counts; repeated behavioral trials remain in their original stage/trial datasets.",
+    "The public website consumes compact, precomputed outputs and does not query Supabase from Python at visitor request time.",
+    "File size, checksums and precomputed metadata come from bounded GCS metadata; they do not provide voxel-level statistics.",
+    "NIfTI header and voxel statistics describe only the small subset listed below.",
+    "The 46-source collection is a curated prototype subset, not the full research imaging database."
+  ],
+  "sql_query_results": {
+    "animal_characteristics": 67,
+    "data_quality": 9,
+    "differential_expression": 2,
+    "duplicate_references": 12,
+    "fear_conditioning": 620,
+    "imaging_coverage": 67,
+    "imaging_types": 5,
+    "metadata_chunk_summaries": 16,
+    "morris_water_maze": 5000,
+    "novel_object_recognition": 706,
+    "regional_anatomy": 332,
+    "relationship_integrity": 11,
+    "study_memberships": 3
+  },
+  "pca_available": true,
+  "pca_animal_count": 111,
+  "pca_feature_count": 331,
+  "imaging_metadata_records": 46,
+  "nifti_voxel_analysis_records": 3,
+  "orchestration": {
+    "orchestrator": "Apache Airflow",
+    "dag_id": "qial_research_pipeline",
+    "run_token": "eac06228f75ce0dd",
+    "source_snapshot_sha256": "ac9eb15b93af7d690ff0ec001e619475ddb140db1ae2aeb9ede73d693e57b78e",
+    "source_refresh": false,
+    "cloud_metadata_refresh": false,
+    "nifti_inspection_refresh": false,
+    "cache_reuse_enabled": true,
+    "bounded_parameters": {
+      "max_rows": 100000,
+      "page_size": 500,
+      "max_nifti_files": 3
+    }
+  }
+}
