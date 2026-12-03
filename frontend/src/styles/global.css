@@ -4746,6 +4746,15 @@ select:focus-visible {
   color: var(--green);
   font-size: 11px;
 }
+.assistant-welcome .assistant-hosted-notice {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-left: 2px solid var(--cyan);
+  background: rgb(0 185 242 / 7%);
+  color: var(--lavender);
+  font-size: 11px;
+  line-height: 1.6;
+}
 .assistant-message {
   min-width: 0;
   max-width: 100%;
@@ -5168,4 +5177,34 @@ select:focus-visible {
   .assistant-composer {
     padding: 10px;
   }
+}
+
+.home-explore-actions .button-primary,
+.navigation > .assistant-nav,
+.navigation.is-open > .assistant-nav,
+.assistant-send-button {
+  background: var(--cyan);
+  color: var(--white);
+}
+.home-explore-actions .button-primary:hover:not(:disabled),
+.navigation > .assistant-nav:hover,
+.navigation.is-open > .assistant-nav:hover,
+.assistant-send-button:hover:not(:disabled) {
+  background: var(--cyan);
+  color: var(--white);
+}
+.home-explore-actions .button-primary:active,
+.navigation > .assistant-nav:active,
+.navigation.is-open > .assistant-nav:active,
+.assistant-send-button:active:not(:disabled) {
+  background: var(--cyan);
+  color: var(--white);
+  transform: translateY(0);
+}
+.home-explore-actions .button-primary:focus-visible,
+.navigation > .assistant-nav:focus-visible,
+.navigation.is-open > .assistant-nav:focus-visible,
+.assistant-send-button:focus-visible {
+  outline: 3px solid var(--yellow);
+  outline-offset: 3px;
 }

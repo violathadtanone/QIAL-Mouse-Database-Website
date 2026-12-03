@@ -19,9 +19,12 @@ import type {
   ChatTurn,
 } from '../types/assistant'
 
-type ApiStatus = 'checking' | 'available' | 'unavailable'
+type ApiStatus = 'checking' | 'available' | 'unavailable' | 'not-configured'
 
-const apiBase = import.meta.env.VITE_API_BASE_URL?.replace(/\/+$/, '') || '/api'
+const configuredApiBase = import.meta.env.VITE_API_BASE_URL
+  ?.trim()
+  .replace(/\/+$/, '')
+const apiBase = configuredApiBase || (import.meta.env.DEV ? '/api' : null)
 
 function isAssistantResponse(value: unknown): value is AssistantResponse {
   return (
@@ -268,7 +271,9 @@ export function Assistant({
   open: boolean
   onClose: () => void
 }) {
-  const [apiStatus, setApiStatus] = useState<ApiStatus>('checking')
+  const [apiStatus, setApiStatus] = useState<ApiStatus>(
+    apiBase ? 'checking' : 'not-configured',
+  )
   const [messages, setMessages] = useState<AssistantMessage[]>([])
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
@@ -282,6 +287,7 @@ export function Assistant({
   const requestVersionRef = useRef(0)
 
   useEffect(() => {
+    if (!apiBase) return
     const controller = new AbortController()
     const checkApi = async () => {
       try {
@@ -326,7 +332,7 @@ export function Assistant({
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const message = draft.trim()
-    if (!message || pending) return
+    if (!apiBase || !message || pending) return
 
     const requestVersion = ++requestVersionRef.current
     const controller = new AbortController()
@@ -430,6 +436,7 @@ export function Assistant({
     checking: 'Checking research API',
     available: 'Research API available',
     unavailable: 'Research API unavailable',
+    'not-configured': 'Hosted AI not enabled',
   }[apiStatus]
 
   return (
@@ -498,6 +505,17 @@ export function Assistant({
               Ask about recorded animal characteristics, imaging, behavior,
               anatomical measurements, gene comparisons, or analysis results.
             </p>
+            {!apiBase && (
+              <p
+                id="assistant-hosted-notice"
+                className="assistant-hosted-notice"
+                role="status"
+              >
+                The AI Research Assistant is currently available in the
+                development environment. Interactive AI-powered research
+                discovery will be enabled in the full deployment.
+              </p>
+            )}
             <ul>
               <li>Find APOE ε4 mice with a high-fat diet and selected MRI.</li>
               <li>Which animals have both behavior and anatomy records?</li>
@@ -549,7 +567,13 @@ export function Assistant({
           value={draft}
           maxLength={4000}
           rows={2}
-          placeholder="Ask a research question…"
+          placeholder={
+            apiBase
+              ? 'Ask a research question…'
+              : 'Chat is not enabled in this static preview'
+          }
+          disabled={!apiBase}
+          aria-describedby={!apiBase ? 'assistant-hosted-notice' : undefined}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={onInputKeyDown}
         />
@@ -558,7 +582,7 @@ export function Assistant({
           <button
             type="submit"
             className="assistant-send-button"
-            disabled={!draft.trim() || pending}
+            disabled={!apiBase || !draft.trim() || pending}
           >
             Send <Icon name="arrow" width="16" height="16" />
           </button>

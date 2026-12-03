@@ -7,6 +7,7 @@ export default defineConfig(({ mode }) => {
   const projectRoot = fileURLToPath(new URL('..', import.meta.url))
   const env = loadEnv(mode, projectRoot, '')
   const backendPort = Number(env.QIAL_BACKEND_PORT || 8000)
+  const hostedApiBase = env.VITE_API_BASE_URL?.trim()
   if (
     !Number.isInteger(backendPort) ||
     backendPort < 1 ||
@@ -14,13 +15,38 @@ export default defineConfig(({ mode }) => {
   ) {
     throw new Error('QIAL_BACKEND_PORT must be a valid TCP port.')
   }
+  if (mode === 'production' && hostedApiBase) {
+    let hostedApiUrl: URL
+    try {
+      hostedApiUrl = new URL(hostedApiBase)
+    } catch {
+      throw new Error(
+        'Production VITE_API_BASE_URL must be an absolute HTTPS URL.',
+      )
+    }
+    if (
+      hostedApiUrl.protocol !== 'https:' ||
+      ['localhost', '127.0.0.1', '0.0.0.0', '::1'].includes(
+        hostedApiUrl.hostname,
+      ) ||
+      hostedApiUrl.username ||
+      hostedApiUrl.password
+    ) {
+      throw new Error(
+        'Production VITE_API_BASE_URL must be a public HTTPS endpoint.',
+      )
+    }
+  }
+  const githubPagesBase = '/QIAL-Mouse-Database-Website/'
 
   return {
     plugins: [react()],
     // Read the approved root .env.local; never copy credentials into frontend/.
     envDir: projectRoot,
-    // Relative assets plus hash routes support a GitHub Pages repository path.
-    base: './',
+    base:
+      mode === 'production' && env.QIAL_GITHUB_PAGES === 'true'
+        ? githubPagesBase
+        : './',
     server: {
       host: '127.0.0.1',
       port: 5173,
