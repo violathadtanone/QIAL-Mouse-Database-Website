@@ -1,3 +1,19 @@
+.venv
+.DS_Store
+/QIAL-DB-main_ChaiaEran/
+production-qial-backup.sql
+qial-supabase.sql
+.env
+.env.local
+qial_log0-768x478.jpg
+Brain-Color-MRI-Scan.jpg
+
+# Independent website dependencies and generated output
+/frontend/node_modules/
+/frontend/dist/
+/frontend/coverage/
+/artifacts/
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
@@ -151,6 +167,8 @@ activemq-data/
 
 # Environments
 .env
+.env.*
+!.env.example
 .envrc
 .venv
 env/
