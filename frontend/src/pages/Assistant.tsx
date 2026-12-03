@@ -1,43 +1,569 @@
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react'
 import { Link } from 'react-router-dom'
+import { ImagingCard } from '../components/ImagingCard'
 import { Icon } from '../components/Icon'
+import { selectedMRIRecords } from '../data/prototypeImaging'
+import type {
+  AssistantAnimalCard,
+  AssistantMessage,
+  AssistantResponse,
+  AssistantSource,
+  AssistantTableResult,
+  ChatTurn,
+} from '../types/assistant'
 
-export function Assistant() {
+type ApiStatus = 'checking' | 'available' | 'unavailable'
+
+const apiBase = import.meta.env.VITE_API_BASE_URL?.replace(/\/+$/, '') || '/api'
+
+function isAssistantResponse(value: unknown): value is AssistantResponse {
   return (
-    <section className="section assistant-page">
-      <div className="container">
-        <span className="assistant-page-icon">
-          <Icon name="sparkle" width="38" height="38" />
-        </span>
-        <span className="planned-badge">
-          PLANNED FEATURE · NOT YET AVAILABLE
-        </span>
-        <h1>AI Research Assistant</h1>
-        <p className="assistant-lead">
-          A future research assistant will help you find relevant mice and MRI
-          scans using everyday language.
-        </p>
-        <div className="question-examples">
-          <span className="eyebrow">QUESTIONS IT WILL HELP EXPLORE</span>
-          <blockquote>
-            “Find mice that have both imaging and behavioral data.”
-          </blockquote>
-          <blockquote>
-            “Show me female mice with the APOE44 genotype.”
-          </blockquote>
-          <blockquote>
-            “Where can I find the MRI scans associated with these mice?”
-          </blockquote>
+    typeof value === 'object' &&
+    value !== null &&
+    'answer' in value &&
+    typeof value.answer === 'string' &&
+    'conversation_id' in value &&
+    typeof value.conversation_id === 'string'
+  )
+}
+
+function stringValue(value: unknown): string {
+  if (value === null || value === undefined || value === '') {
+    return 'Not recorded'
+  }
+  if (Array.isArray(value)) return value.map(stringValue).join(', ')
+  if (typeof value === 'object') return JSON.stringify(value)
+  return String(value)
+}
+
+function sourceKindLabel(kind: AssistantSource['kind']): string {
+  switch (kind) {
+    case 'neo4j':
+      return 'Relationship graph'
+    case 'supabase':
+      return 'Research database'
+    case 'analysis_artifact':
+      return 'Analysis artifact'
+    case 'document':
+      return 'Research documentation'
+  }
+}
+
+function mriStatusLabel(status: AssistantAnimalCard['mri_status']): string {
+  switch (status) {
+    case 'selected_collection':
+      return 'MRI recorded in the selected prototype collection.'
+    case 'outside_selected_collection':
+      return 'MRI is recorded, but is outside the 46-record prototype collection.'
+    case 'preview_metadata_unavailable':
+      return 'MRI is recorded; preview metadata is unavailable.'
+    case 'not_recorded':
+      return 'No MRI record is recorded for this animal.'
+  }
+}
+
+function AssistantAnimalResult({ animal }: { animal: AssistantAnimalCard }) {
+  const imageCandidates = useMemo(
+    () =>
+      [...(animal.selected_mri ?? []), ...(animal.related_images ?? [])].filter(
+        (image, index, images) =>
+          image.animal_id === animal.animal_id &&
+          images.findIndex(
+            (candidate) => candidate.image_id === image.image_id,
+          ) === index,
+      ),
+    [animal],
+  )
+  const selectedImages = selectedMRIRecords(imageCandidates)
+  const studies = (animal.studies ?? [])
+    .map((study) => study.study_name ?? study.study_id)
+    .filter((study): study is string => Boolean(study))
+  const measurements = Object.entries(animal.measurement_counts ?? {}).filter(
+    ([, count]) => count > 0,
+  )
+
+  return (
+    <article className="assistant-animal-result">
+      <header className="assistant-result-heading">
+        <div>
+          <span className="assistant-result-kind">Animal record</span>
+          <h3>{animal.animal_id}</h3>
         </div>
-        <p className="assistant-explanation">
-          Planned results include matching mouse records, MRI previews, and
-          links to visualization and downloads. Queries will preserve
-          distinctions such as APOE44 and APOE44HN. It is not available in this
-          preview.
-        </p>
-        <Link className="button button-primary" to="/studies">
-          Explore research studies <Icon name="arrow" />
+        <Link
+          className="assistant-record-link"
+          to={`/animals/${encodeURIComponent(animal.animal_id)}`}
+        >
+          View Animal Record <span aria-hidden="true">→</span>
         </Link>
+      </header>
+      <dl className="assistant-animal-characteristics">
+        {[
+          ['Genotype', animal.genotype],
+          ['Sex', animal.sex],
+          ['Diet', animal.diet],
+          ['Lifestyle', animal.lifestyle],
+          ['Recorded studies', studies.length ? studies.join(' · ') : null],
+        ].map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{stringValue(value)}</dd>
+          </div>
+        ))}
+      </dl>
+      {measurements.length > 0 && (
+        <details className="assistant-measurement-details">
+          <summary>Available research measurements</summary>
+          <ul>
+            {measurements.map(([name, count]) => (
+              <li key={name}>
+                {name.replaceAll('_', ' ')}: {count.toLocaleString('en-US')}{' '}
+                recorded
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <p className="assistant-mri-status">
+        <Icon name="layers" width="15" height="15" />
+        {selectedImages.length > 0
+          ? `${selectedImages.length.toLocaleString('en-US')} MRI ${selectedImages.length === 1 ? 'scan is' : 'scans are'} in the selected prototype collection.`
+          : mriStatusLabel(animal.mri_status)}
+      </p>
+      {selectedImages.length > 0 && (
+        <div className="assistant-mri-results">
+          {selectedImages.map((image) => (
+            <ImagingCard
+              key={image.image_id}
+              image={image}
+              images={imageCandidates}
+            />
+          ))}
+        </div>
+      )}
+      <details className="assistant-source-detail">
+        <summary>Animal record source</summary>
+        <code>{animal.source_id}</code>
+      </details>
+    </article>
+  )
+}
+
+function AssistantTableResult({ result }: { result: AssistantTableResult }) {
+  return (
+    <section className="assistant-table-result">
+      <header>
+        <h3>{result.table}</h3>
+        {result.row_count !== null && result.row_count !== undefined && (
+          <span>{result.row_count.toLocaleString('en-US')} rows</span>
+        )}
+      </header>
+      {result.note && <p>{result.note}</p>}
+      <div
+        className="assistant-table-scroll"
+        role="region"
+        tabIndex={0}
+        aria-label={`${result.table} research results table`}
+      >
+        <table>
+          <thead>
+            <tr>
+              {result.columns.map((column) => (
+                <th scope="col" key={column}>
+                  {column}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {result.rows.map((row, rowIndex) => (
+              <tr key={`${result.table}-${rowIndex}`}>
+                {result.columns.map((column) => (
+                  <td key={column}>{stringValue(row[column])}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
+      {result.truncated && (
+        <p className="assistant-table-limitation">
+          Results are bounded; not all matching rows are shown.
+        </p>
+      )}
     </section>
+  )
+}
+
+function AssistantResponseDetails({
+  response,
+}: {
+  response: AssistantResponse
+}) {
+  const filters = Object.entries(response.active_filters ?? {}).filter(
+    ([, value]) =>
+      value !== null &&
+      value !== undefined &&
+      value !== '' &&
+      !(Array.isArray(value) && value.length === 0),
+  )
+
+  return (
+    <div className="assistant-response-details">
+      {(response.animal_cards ?? []).map((animal) => (
+        <AssistantAnimalResult key={animal.animal_id} animal={animal} />
+      ))}
+      {(response.table_results ?? []).map((result, index) => (
+        <AssistantTableResult
+          key={`${result.table}-${index}`}
+          result={result}
+        />
+      ))}
+      {filters.length > 0 && (
+        <details className="assistant-source-detail">
+          <summary>Follow-up filters in effect</summary>
+          <ul>
+            {filters.map(([name, value]) => (
+              <li key={name}>
+                {name.replaceAll('_', ' ')}: {stringValue(value)}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {(response.warnings ?? []).map((warning, index) => (
+        <p className="assistant-warning" key={`${warning}-${index}`}>
+          {warning}
+        </p>
+      ))}
+      {(response.sources ?? []).length > 0 && (
+        <details className="assistant-source-detail">
+          <summary>
+            Sources and provenance ({response.sources?.length ?? 0})
+          </summary>
+          <ul>
+            {response.sources?.map((source, index) => (
+              <li key={`${source.source_id}-${index}`}>
+                <strong>{sourceKindLabel(source.kind)}:</strong> {source.label}
+                <code>{source.source_id}</code>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  )
+}
+
+export function Assistant({
+  open,
+  onClose,
+}: {
+  open: boolean
+  onClose: () => void
+}) {
+  const [apiStatus, setApiStatus] = useState<ApiStatus>('checking')
+  const [messages, setMessages] = useState<AssistantMessage[]>([])
+  const [conversationId, setConversationId] = useState<string | null>(null)
+  const [draft, setDraft] = useState('')
+  const [pending, setPending] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+  const [requestError, setRequestError] = useState('')
+  const closeButtonRef = useRef<HTMLButtonElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const conversationRef = useRef<HTMLDivElement>(null)
+  const controllerRef = useRef<AbortController | null>(null)
+  const requestVersionRef = useRef(0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const checkApi = async () => {
+      try {
+        const response = await fetch(`${apiBase}/health`, {
+          signal: controller.signal,
+        })
+        setApiStatus(response.ok ? 'available' : 'unavailable')
+      } catch {
+        if (!controller.signal.aborted) setApiStatus('unavailable')
+      }
+    }
+    void checkApi()
+    const timer = window.setInterval(() => void checkApi(), 30_000)
+    return () => {
+      controller.abort()
+      window.clearInterval(timer)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (open) closeButtonRef.current?.focus()
+  }, [open])
+
+  useEffect(() => {
+    if (conversationRef.current) {
+      conversationRef.current.scrollTop = conversationRef.current.scrollHeight
+    }
+  }, [messages, pending])
+
+  function startNewConversation() {
+    requestVersionRef.current += 1
+    controllerRef.current?.abort()
+    controllerRef.current = null
+    setPending(false)
+    setRequestError('')
+    setDraft('')
+    setConversationId(null)
+    setMessages([])
+    inputRef.current?.focus()
+  }
+
+  async function sendMessage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const message = draft.trim()
+    if (!message || pending) return
+
+    const requestVersion = ++requestVersionRef.current
+    const controller = new AbortController()
+    controllerRef.current = controller
+    const history: ChatTurn[] = messages
+      .filter((item) => !item.isError)
+      .map((item) => ({ role: item.role, content: item.content }))
+      .slice(-8)
+    setMessages((current) => [
+      ...current,
+      { id: `${Date.now()}-user`, role: 'user', content: message },
+    ])
+    setDraft('')
+    setPending(true)
+    setRequestError('')
+
+    try {
+      const response = await fetch(`${apiBase}/research/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message,
+          conversation_id: conversationId,
+          history,
+        }),
+        signal: controller.signal,
+      })
+      const responseText = await response.text()
+      let payload: unknown
+      try {
+        payload = JSON.parse(responseText)
+      } catch {
+        throw new Error(
+          `The research API returned an unreadable response (HTTP ${response.status}).`,
+        )
+      }
+      if (!response.ok) {
+        const detail =
+          typeof payload === 'object' &&
+          payload !== null &&
+          'detail' in payload &&
+          typeof payload.detail === 'string'
+            ? ` ${payload.detail}`
+            : ''
+        throw new Error(
+          `The research request failed (HTTP ${response.status}).${detail}`,
+        )
+      }
+      if (!isAssistantResponse(payload)) {
+        throw new Error('The research API returned an unexpected response.')
+      }
+      if (requestVersion !== requestVersionRef.current) return
+      setConversationId(payload.conversation_id)
+      setMessages((current) => [
+        ...current,
+        {
+          id: `${Date.now()}-assistant`,
+          role: 'assistant',
+          content: payload.answer,
+          response: payload,
+        },
+      ])
+    } catch (error) {
+      if (
+        controller.signal.aborted ||
+        requestVersion !== requestVersionRef.current
+      ) {
+        return
+      }
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'An unexpected error occurred while contacting the research API.'
+      if (error instanceof TypeError) setApiStatus('unavailable')
+      setRequestError(message)
+      setMessages((current) => [
+        ...current,
+        {
+          id: `${Date.now()}-assistant-error`,
+          role: 'assistant',
+          content: `I could not complete that request. ${message}`,
+          isError: true,
+        },
+      ])
+    } finally {
+      if (requestVersion === requestVersionRef.current) {
+        controllerRef.current = null
+        setPending(false)
+      }
+    }
+  }
+
+  function onInputKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault()
+      event.currentTarget.form?.requestSubmit()
+    }
+  }
+
+  const apiStatusText = {
+    checking: 'Checking research API',
+    available: 'Research API available',
+    unavailable: 'Research API unavailable',
+  }[apiStatus]
+
+  return (
+    <aside
+      id="assistant-panel"
+      className={`assistant-panel${expanded ? ' is-expanded' : ''}`}
+      hidden={!open}
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby="assistant-panel-title"
+    >
+      <header className="assistant-panel-header">
+        <div className="assistant-panel-title">
+          <span className="assistant-panel-mark">
+            <Icon name="sparkle" width="19" height="19" />
+          </span>
+          <div>
+            <h2 id="assistant-panel-title">AI Research Assistant</h2>
+            <span
+              className={`assistant-api-status is-${apiStatus}`}
+              role="status"
+            >
+              <i aria-hidden="true" />
+              {apiStatusText}
+            </span>
+          </div>
+        </div>
+        <div className="assistant-panel-header-actions">
+          <button
+            type="button"
+            className="assistant-panel-action"
+            onClick={startNewConversation}
+          >
+            New conversation
+          </button>
+          <button
+            type="button"
+            className="assistant-panel-action assistant-expand-button"
+            aria-pressed={expanded}
+            onClick={() => setExpanded((current) => !current)}
+          >
+            {expanded ? 'Compact' : 'Expand'}
+          </button>
+          <button
+            ref={closeButtonRef}
+            type="button"
+            className="assistant-panel-close"
+            aria-label="Close AI Research Assistant"
+            onClick={onClose}
+          >
+            <Icon name="close" />
+          </button>
+        </div>
+      </header>
+
+      <div
+        className="assistant-conversation"
+        ref={conversationRef}
+        aria-label="Conversation"
+      >
+        {messages.length === 0 ? (
+          <div className="assistant-welcome">
+            <span className="eyebrow">RESEARCH DISCOVERY</span>
+            <h3>What would you like to explore?</h3>
+            <p>
+              Ask about recorded animal characteristics, imaging, behavior,
+              anatomical measurements, gene comparisons, or analysis results.
+            </p>
+            <ul>
+              <li>Find APOE ε4 mice with a high-fat diet and selected MRI.</li>
+              <li>Which animals have both behavior and anatomy records?</li>
+              <li>What genes differ between APOE44 and APOE33?</li>
+            </ul>
+            <p className="assistant-scientific-note">
+              Answers use available records; missing data are not inferred.
+            </p>
+          </div>
+        ) : (
+          messages.map((message) => (
+            <article
+              className={`assistant-message is-${message.role}${message.isError ? ' has-error' : ''}`}
+              key={message.id}
+              aria-label={
+                message.role === 'user' ? 'Your message' : 'Assistant response'
+              }
+            >
+              <p className="assistant-message-text">{message.content}</p>
+              {message.response && (
+                <AssistantResponseDetails response={message.response} />
+              )}
+            </article>
+          ))
+        )}
+        {pending && (
+          <p className="assistant-pending" role="status">
+            <span aria-hidden="true" /> Searching research records…
+          </p>
+        )}
+        {requestError && (
+          <p className="assistant-request-error" role="alert">
+            Check the connection or try a narrower question.
+          </p>
+        )}
+        <span className="assistant-scroll-anchor" />
+      </div>
+
+      <form
+        className="assistant-composer"
+        onSubmit={(event) => void sendMessage(event)}
+      >
+        <label className="sr-only" htmlFor="assistant-message">
+          Ask about QIAL-DB data
+        </label>
+        <textarea
+          id="assistant-message"
+          ref={inputRef}
+          value={draft}
+          maxLength={4000}
+          rows={2}
+          placeholder="Ask a research question…"
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={onInputKeyDown}
+        />
+        <div className="assistant-composer-footer">
+          <span>Enter to send · Shift+Enter for a new line</span>
+          <button
+            type="submit"
+            className="assistant-send-button"
+            disabled={!draft.trim() || pending}
+          >
+            Send <Icon name="arrow" width="16" height="16" />
+          </button>
+        </div>
+      </form>
+    </aside>
   )
 }

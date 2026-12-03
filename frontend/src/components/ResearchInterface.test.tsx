@@ -73,8 +73,16 @@ describe('research interface states', () => {
     expect(screen.getByText('491')).toBeInTheDocument()
     expect(screen.getByText('Selected MRI records')).toBeInTheDocument()
     expect(screen.getByText('Animals with imaging')).toBeInTheDocument()
-    expect(screen.getByText(/Selected collection from 1,167 full-catalog image records/)).toBeInTheDocument()
-    expect(screen.getByText(/Full research database; not only the selected MRI collection/)).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /Selected collection from 1,167 full-catalog image records/,
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /Full research database; not only the selected MRI collection/,
+      ),
+    ).toBeInTheDocument()
   })
   it('shows loading statistics without invented zero counts', () => {
     vi.mocked(getOverview).mockImplementation(() => new Promise(() => {}))
@@ -117,12 +125,17 @@ describe('research interface states', () => {
       await screen.findByText('No research studies are available yet.'),
     ).toBeInTheDocument()
   })
-  it('clearly labels the assistant as planned and offers no pretend chat input', () => {
-    wrapper(<Assistant />)
+  it('renders the interactive assistant prompt and conversation controls', () => {
+    wrapper(<Assistant open onClose={vi.fn()} />)
     expect(
-      screen.getByText('PLANNED FEATURE · NOT YET AVAILABLE'),
+      screen.getByRole('heading', { name: 'AI Research Assistant' }),
     ).toBeInTheDocument()
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('textbox', { name: 'Ask about QIAL-DB data' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'New conversation' }),
+    ).toBeInTheDocument()
   })
   it('opens navigation and closes it with Escape, returning keyboard focus', () => {
     wrapper(<SiteLayout />)

@@ -18,6 +18,7 @@ import {
   animalMRIAvailabilityLabel,
 } from '../data/prototypeImaging'
 import { QueryWorkbench } from '../components/QueryWorkbench'
+import { PageHeaderIllustration } from '../components/PageHeaderIllustration'
 
 export function Database() {
   const [params, setParams] = useSearchParams()
@@ -59,7 +60,7 @@ export function Database() {
   if (view === 'tables') {
     return (
       <div className="database-page">
-        <section className="catalog-intro container">
+        <section className="catalog-intro container research-page-header">
           <span className="eyebrow">QIAL-DB · RESEARCH DATA PORTAL</span>
           <h1>Database</h1>
           <p>
@@ -67,6 +68,7 @@ export function Database() {
             tables.
           </p>
           {tabs('tables')}
+          <PageHeaderIllustration variant="database" />
         </section>
         <section className="container catalog-content">
           <TableBrowser />
@@ -78,7 +80,7 @@ export function Database() {
   if (view === 'queries') {
     return (
       <div className="database-page">
-        <section className="catalog-intro container">
+        <section className="catalog-intro container research-page-header">
           <span className="eyebrow">QIAL-DB · RESEARCH DATA PORTAL</span>
           <h1>Database</h1>
           <p>
@@ -86,6 +88,7 @@ export function Database() {
             analysis results. This is not an unrestricted or live SQL editor.
           </p>
           {tabs('queries')}
+          <PageHeaderIllustration variant="database" />
         </section>
         <section className="container catalog-content">
           <QueryWorkbench />
@@ -136,7 +139,7 @@ export function Database() {
   }
   return (
     <div className="database-page">
-      <section className="catalog-intro container">
+      <section className="catalog-intro container research-page-header">
         <span className="eyebrow">QIAL-DB · RESEARCH DATA PORTAL</span>
         <h1>Database</h1>
         <p>
@@ -144,6 +147,7 @@ export function Database() {
           research measurements.
         </p>
         {tabs('animals')}
+        <PageHeaderIllustration variant="database" />
       </section>
       <section className="container catalog-content">
         <CatalogFilters catalog={catalog} />

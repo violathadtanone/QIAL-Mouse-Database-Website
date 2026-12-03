@@ -8,6 +8,7 @@ import {
   type GraphDataset,
 } from '../data/analysisData'
 import { downloadCsv } from '../utils/csvExport'
+import { PageHeaderIllustration } from '../components/PageHeaderIllustration'
 
 interface BarDatum {
   label: string
@@ -436,11 +437,12 @@ function AnalysisDashboard() {
 
   return (
     <div className="analysis-page">
-      <section className="analysis-intro container">
+      <section className="analysis-intro container research-page-header">
         <span className="eyebrow">QIAL-DB · RESEARCH DATA</span>
         <h1>Data Visualisation</h1>
         <p>Explore summaries of available research records. Charts describe recorded observations; they do not establish clinical or causal conclusions.</p>
         <div className="analysis-intro-meta"><span>Analysis last updated: {Number.isNaN(generatedAt.getTime()) ? summary.generatedAt : generatedAt.toLocaleString()}</span><Link className="text-link" to="/database">Open Database Explorer →</Link></div>
+        <PageHeaderIllustration variant="analysis" />
       </section>
       <section className="container analysis-content">
         <div className="analysis-stat-grid" aria-label="Research data summary">

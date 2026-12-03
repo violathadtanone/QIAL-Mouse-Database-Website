@@ -1,8 +1,12 @@
 import { Link } from 'react-router-dom'
 import { ResearchStats } from '../components/ResearchStats'
 import { ScanPreview } from '../components/ScanPreview'
+import { PageHeaderIllustration } from '../components/PageHeaderIllustration'
+import { useOpenAssistant } from '../components/AssistantContext'
+import { Icon } from '../components/Icon'
 
 export function Home() {
+  const openAssistant = useOpenAssistant()
   return (
     <div className="home-page">
       <section className="neuro-home">
@@ -18,9 +22,9 @@ export function Home() {
             </h1>
             <p>
               Developed by the Quantitative Imaging and Analysis Lab at Duke
-              University, QIAL-DB supports research and education through
-              access to small-animal imaging and recorded characteristics,
-              behavior, and anatomical measurements where available.
+              University, QIAL-DB supports research and education through access
+              to small-animal imaging and recorded characteristics, behavior,
+              and anatomical measurements where available.
             </p>
             <a
               className="text-link home-lab-link"
@@ -37,10 +41,21 @@ export function Home() {
               <Link to="/imaging" className="button button-outline">
                 Explore MRI Imaging
               </Link>
+              <button
+                type="button"
+                className="button home-assistant-action"
+                onClick={(event) => openAssistant(event.currentTarget)}
+              >
+                <Icon name="sparkle" />
+                Ask the AI Research Assistant
+              </button>
             </nav>
             <div className="home-context">
               <span>DUKE UNIVERSITY</span>
               <span>PUBLIC READ-ONLY ACCESS</span>
+            </div>
+            <div className="home-illustration-stage">
+              <PageHeaderIllustration variant="home" />
             </div>
           </div>
           <div className="home-imaging-feature">
@@ -61,8 +76,8 @@ export function Home() {
             <h2>About QIAL</h2>
             <p>
               The Quantitative Imaging and Analysis Lab at Duke University
-              integrates biomedical imaging, genetics and behavioral research
-              to investigate brain structure, connectivity and neurological
+              integrates biomedical imaging, genetics and behavioral research to
+              investigate brain structure, connectivity and neurological
               conditions.
             </p>
             <a

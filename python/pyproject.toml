@@ -29,6 +29,11 @@ validation = [
   "Pillow>=10,<12",
   "scikit-image>=0.24,<1",
 ]
+assistant = [
+  "fastapi>=0.115,<1",
+  "openai>=2,<3",
+  "uvicorn>=0.34,<1",
+]
 
 [project.scripts]
 qial-pipeline = "qial_pipeline.cli:main"
