@@ -32,6 +32,7 @@ validation = [
 assistant = [
   "fastapi>=0.115,<1",
   "openai>=2,<3",
+  "opentelemetry-api<1.46",
   "uvicorn>=0.34,<1",
 ]
 

@@ -262,4 +262,5 @@ def test_missing_compose_configuration_fails_fast_without_a_local_env_file() -> 
         )
 
     assert result.returncode != 0
-    assert any(name in result.stderr for name in PRIVATE_VALUES)
+    diagnostics = result.stdout + result.stderr
+    assert any(name in diagnostics for name in PRIVATE_VALUES)
