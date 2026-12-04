@@ -52,7 +52,7 @@ export function searchCriteria(params: URLSearchParams): SearchCriteria {
   return Object.fromEntries(['q', 'genotype', 'sex', 'diet', 'lifestyle', 'study', 'imaging', 'modality', 'kind'].map(key => [key, params.get(key) ?? ''])) as unknown as SearchCriteria
 }
 function matchesValue(value: unknown, selected: string) {
-  return !selected || (selected === missingValue ? value == null || value === '' : value === selected)
+  return !selected || (selected === missingValue ? value == null || value === '' : String(value ?? '').toLocaleLowerCase() === selected.toLocaleLowerCase())
 }
 export function animalMatches(animal: AnimalSummary, filters: SearchCriteria) {
   return (['genotype', 'sex', 'diet', 'lifestyle'] as const).every(key => matchesValue(animal[key], filters[key]))

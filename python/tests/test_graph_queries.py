@@ -4,8 +4,10 @@ import pytest
 
 from qial_pipeline.graph_ingest import _valid_category, region_key
 from qial_pipeline.graph_queries import (
+    COUNT_DISCOVERY_ANIMALS,
     DISCOVER_ANIMALS,
     animal_record_route,
+    count_animals,
     discover_animals,
     imaging_record_route,
 )
@@ -62,6 +64,37 @@ def test_only_broad_discovery_prefers_validated_interactive_mri() -> None:
         in DISCOVER_ANIMALS
     )
     assert "ORDER BY CASE" in DISCOVER_ANIMALS
+
+
+def test_count_uses_the_same_exact_predicates_and_filter_parameters() -> None:
+    class CountSession:
+        query = ""
+        parameters = {}
+
+        def run(self, query: str, **parameters: object) -> FakeResult:
+            self.query = query
+            self.parameters = parameters
+            return FakeResult([{"count": 125}])
+
+    session = CountSession()
+    result = count_animals(
+        session,
+        genotype_categories=("APOE44", "APOE44HN"),
+        sex="female",
+        selected_mri_only=True,
+        require_mwm=True,
+    )
+
+    assert result == 125
+    assert session.query == COUNT_DISCOVERY_ANIMALS
+    assert "AND ($genotype IS NULL OR a.genotype_clean = $genotype)" in session.query
+    assert "AND (NOT $selected_mri_only OR EXISTS {" in session.query
+    assert "AND (NOT $require_mwm OR EXISTS {" in session.query
+    assert session.parameters["genotype_categories"] == ["APOE44", "APOE44HN"]
+    assert session.parameters["sex"] == "female"
+    assert session.parameters["selected_mri_only"] is True
+    assert session.parameters["require_mwm"] is True
+    assert "limit" not in session.parameters
 
 
 def test_exact_animal_lookup_keeps_its_identifier_filter() -> None:

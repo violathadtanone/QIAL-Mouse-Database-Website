@@ -8,6 +8,7 @@ export class UnusableCloudVolume extends Error {}
 export interface VolumeInfo { type: 'image' | 'segmentation'; data_type: string; num_channels: number; scales: { size: number[]; resolution: number[]; voxel_offset?: number[] }[]; segment_properties?: string }
 export interface Normalization { min: number; max: number; lower: number; upper: number; colorSpace?: string }
 export interface ViewerMetadata { info: VolumeInfo; normalization?: Normalization; warnings: string[] }
+export interface OriginalFileMetadata { name: string; size: string; contentType?: string; md5Hash?: string }
 export function safeName(name: string) {
   if (!name || name.includes('/') || name.includes('\\') || name === '.' || name === '..' || /[\u0000-\u001f]/.test(name)) throw new Error('The recorded imaging filename is not a supported object name.')
   return name
@@ -67,6 +68,15 @@ export async function getViewerMetadata(source: string): Promise<ViewerMetadata>
 }
 export function useViewerMetadata(image: ImageRecord) {
   return useQuery({ queryKey: ['volume-metadata', image.img_source], queryFn: () => getViewerMetadata(image.img_source), retry: false, staleTime: 15 * 60_000 })
+}
+export function useOriginalFileMetadata(filename: string) {
+  return useQuery({
+    queryKey: ['original-file', filename],
+    queryFn: () => cloudJson<OriginalFileMetadata>(`nifti/${filename}`, false),
+    enabled: !!filename,
+    retry: false,
+    staleTime: 15 * 60_000,
+  })
 }
 export function compatibleVolumes(image: VolumeInfo, labels: VolumeInfo) {
   if (labels.type !== 'segmentation') return false

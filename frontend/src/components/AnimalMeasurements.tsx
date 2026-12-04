@@ -161,7 +161,7 @@ function MeasurementRows({
           />
         </>
       ) : (
-        <p>No {spec.title.toLowerCase()} are recorded for this animal.</p>
+        <p>No recorded observations are available for this animal.</p>
       )}
       {selected && childTable && (
         <div className="child-measurements">

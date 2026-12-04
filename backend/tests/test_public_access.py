@@ -29,7 +29,9 @@ def test_chat_requires_access_code_and_enforces_daily_limit(monkeypatch) -> None
     )
     client = TestClient(main_module.app)
 
-    assert client.get("/api/health").json()["assistant_access_required"] is True
+    health = client.get("/api/health").json()
+    assert health["assistant_access_required"] is True
+    assert health["assistant_access_configured"] is True
     unauthorized = client.post(
         "/api/research/chat",
         json={"message": "Summarize the available MRI records."},
@@ -61,6 +63,10 @@ def test_chat_fails_closed_when_access_is_required_but_unconfigured(
         AppSettings(require_assistant_access=True),
     )
     client = TestClient(main_module.app)
+
+    health = client.get("/api/health").json()
+    assert health["assistant_access_required"] is True
+    assert health["assistant_access_configured"] is False
 
     response = client.post(
         "/api/research/chat",

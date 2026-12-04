@@ -1,0 +1,125 @@
+name: Deploy backend to Cloud Run
+
+on:
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy the backend to the protected Cloud Run environment
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: inputs.deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: cloud-run-production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION }}
+      SERVICE: ${{ vars.GCP_CLOUD_RUN_SERVICE }}
+      ARTIFACT_REPOSITORY: ${{ vars.GCP_ARTIFACT_REPOSITORY }}
+      DEPLOYER_SERVICE_ACCOUNT: ${{ vars.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+      RUNTIME_SERVICE_ACCOUNT: ${{ vars.GCP_RUNTIME_SERVICE_ACCOUNT }}
+      WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      NEO4J_URI: ${{ vars.NEO4J_URI }}
+      NEO4J_DATABASE: ${{ vars.NEO4J_DATABASE }}
+      SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+      PAGES_ORIGIN: ${{ vars.PAGES_ORIGIN }}
+      OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Validate deployment configuration
+        run: |
+          set -euo pipefail
+          for variable in PROJECT_ID REGION SERVICE ARTIFACT_REPOSITORY DEPLOYER_SERVICE_ACCOUNT RUNTIME_SERVICE_ACCOUNT WORKLOAD_IDENTITY_PROVIDER NEO4J_URI NEO4J_DATABASE SUPABASE_URL SUPABASE_PUBLISHABLE_KEY PAGES_ORIGIN OPENAI_MODEL; do
+            case "$variable" in
+              PROJECT_ID) value="$PROJECT_ID" ;;
+              REGION) value="$REGION" ;;
+              SERVICE) value="$SERVICE" ;;
+              ARTIFACT_REPOSITORY) value="$ARTIFACT_REPOSITORY" ;;
+              DEPLOYER_SERVICE_ACCOUNT) value="$DEPLOYER_SERVICE_ACCOUNT" ;;
+              RUNTIME_SERVICE_ACCOUNT) value="$RUNTIME_SERVICE_ACCOUNT" ;;
+              WORKLOAD_IDENTITY_PROVIDER) value="$WORKLOAD_IDENTITY_PROVIDER" ;;
+              NEO4J_URI) value="$NEO4J_URI" ;;
+              NEO4J_DATABASE) value="$NEO4J_DATABASE" ;;
+              SUPABASE_URL) value="$SUPABASE_URL" ;;
+              SUPABASE_PUBLISHABLE_KEY) value="$SUPABASE_PUBLISHABLE_KEY" ;;
+              PAGES_ORIGIN) value="$PAGES_ORIGIN" ;;
+              OPENAI_MODEL) value="$OPENAI_MODEL" ;;
+            esac
+            if [[ -z "$value" ]]; then
+              printf 'Missing required GitHub Actions variable: %s\n' "$variable" >&2
+              exit 1
+            fi
+          done
+          if ! python3 -c 'import os,sys; from urllib.parse import urlparse; value=urlparse(os.environ["PAGES_ORIGIN"]); sys.exit(0 if value.scheme == "https" and value.netloc and not value.path else 1)'; then
+            printf '%s\n' 'PAGES_ORIGIN must be an HTTPS origin without a path.' >&2
+            exit 1
+          fi
+
+      - name: Authenticate with Workload Identity Federation
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ env.DEPLOYER_SERVICE_ACCOUNT }}
+
+      - name: Set up Google Cloud SDK
+        uses: google-github-actions/setup-gcloud@v3
+        with:
+          project_id: ${{ env.PROJECT_ID }}
+
+      - name: Build and push backend image
+        run: |
+          set -euo pipefail
+          registry="${REGION}-docker.pkg.dev"
+          image="${registry}/${PROJECT_ID}/${ARTIFACT_REPOSITORY}/${SERVICE}:${GITHUB_SHA}"
+          gcloud auth configure-docker "$registry" --quiet
+          docker build --file backend/Dockerfile --tag "$image" .
+          docker push "$image"
+          printf 'image=%s\n' "$image" >> "$GITHUB_OUTPUT"
+        id: image
+
+      - name: Deploy private Cloud Run revision
+        run: |
+          set -euo pipefail
+          gcloud run deploy "$SERVICE" \
+            --image "${{ steps.image.outputs.image }}" \
+            --project "$PROJECT_ID" \
+            --region "$REGION" \
+            --platform managed \
+            --service-account "$RUNTIME_SERVICE_ACCOUNT" \
+            --no-allow-unauthenticated \
+            --ingress all \
+            --cpu 1 \
+            --memory 1Gi \
+            --min 0 \
+            --max 2 \
+            --concurrency 4 \
+            --timeout 90s \
+            --port 8000 \
+            --deploy-health-check \
+            --startup-probe=httpGet.path=/api/health,httpGet.port=8000,initialDelaySeconds=10,failureThreshold=3,timeoutSeconds=3,periodSeconds=10 \
+            --liveness-probe=httpGet.path=/api/health,httpGet.port=8000,failureThreshold=3,timeoutSeconds=3,periodSeconds=30 \
+            --set-env-vars="OPENAI_MODEL=${OPENAI_MODEL},NEO4J_URI=${NEO4J_URI},NEO4J_DATABASE=${NEO4J_DATABASE},VITE_SUPABASE_URL=${SUPABASE_URL},VITE_SUPABASE_PUBLISHABLE_KEY=${SUPABASE_PUBLISHABLE_KEY},QIAL_REQUIRE_ASSISTANT_ACCESS=true,QIAL_ALLOWED_ORIGINS=${PAGES_ORIGIN},QIAL_CHAT_REQUESTS_PER_MINUTE=5,QIAL_DAILY_CHAT_REQUEST_LIMIT=20" \
+            --set-secrets="OPENAI_API_KEY=QIAL_OPENAI_API_KEY:latest,NEO4J_USERNAME=QIAL_NEO4J_USERNAME:latest,NEO4J_PASSWORD=QIAL_NEO4J_PASSWORD:latest,QIAL_ASSISTANT_ACCESS_TOKEN=QIAL_ASSISTANT_ACCESS_TOKEN:latest"
+
+      - name: Verify private deployment health
+        run: |
+          set -euo pipefail
+          service_url="$(gcloud run services describe "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --format='value(status.url)')"
+          identity_token="$(gcloud auth print-identity-token --audiences="$service_url" --include-email)"
+          health="$(curl --silent --show-error --fail --max-time 15 \
+            --header "Authorization: Bearer ${identity_token}" \
+            "${service_url}/api/health")"
+          python3 -c 'import json,sys; data=json.loads(sys.argv[1]); assert data["status"] == "ok"; assert data["assistant_access_required"] is True; assert data["assistant_access_configured"] is True; assert all(data["providers"].values())'

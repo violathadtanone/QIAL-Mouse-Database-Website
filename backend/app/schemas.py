@@ -71,6 +71,7 @@ class ChatResponse(BaseModel):
     answer: str
     conversation_id: str
     active_filters: dict[str, Any] = Field(default_factory=dict)
+    animal_match_count: int | None = None
     animal_cards: list[AnimalCard] = Field(default_factory=list)
     table_results: list[TableResult] = Field(default_factory=list)
     sources: list[SourceReference] = Field(default_factory=list)

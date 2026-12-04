@@ -12,7 +12,7 @@ from backend.app.retrieval.documents import search_documents
 from backend.app.retrieval.schema_catalog import table_catalog
 from backend.app.schemas import ChatRequest
 from backend.app.services import agent as agent_module
-from backend.app.services.agent import ResearchAssistant
+from backend.app.services.agent import ResearchAssistant, _explicit_animal_limit
 from backend.app.tools.artifacts import count_matching_animals, get_analysis_artifact
 from backend.app.tools.graph import _card
 from backend.app.tools.relational import RelationalRepository
@@ -204,7 +204,7 @@ def test_agent_uses_allowlisted_tool_calls_and_returns_structured_cards(
             "diet": "HFD",
             "selected_mri_only": True,
         }
-        assert limit == 4
+        assert limit == 3
         assert relational is None
         return {
             "animals": [
@@ -231,11 +231,7 @@ def test_agent_uses_allowlisted_tool_calls_and_returns_structured_cards(
                 "source_id": "QIAL-DB animal graph",
                 "label": "Neo4j animal records",
             },
-            "count_reference": {
-                "kind": "analysis_artifact",
-                "source_id": "graph_data.json",
-                "label": "Published animal snapshot",
-            },
+            "count_reference": None,
         }
 
     monkeypatch.setattr(agent_module, "discover_research_animals", discover)
@@ -252,6 +248,7 @@ def test_agent_uses_allowlisted_tool_calls_and_returns_structured_cards(
 
     assert response.animal_cards[0].animal_id == "210906_10"
     assert response.animal_cards[0].selected_mri[0].image_id == "mri-1"
+    assert response.animal_match_count == 1
     assert response.active_filters == {
         "genotype": "APOE44",
         "diet": "HFD",
@@ -285,7 +282,7 @@ def test_agent_follow_up_retains_previous_research_filters(
     observed_filters: list[dict[str, object]] = []
 
     def discover(filters: dict[str, object], limit: int, relational: object) -> dict[str, object]:
-        assert 1 <= limit <= 10
+        assert limit == 3
         assert relational is None
         observed_filters.append(filters)
         return {
@@ -329,6 +326,108 @@ def test_agent_follow_up_retains_previous_research_filters(
         },
     ]
     assert second.active_filters["sex"] == "female"
+
+
+def test_explicit_animal_example_limits_are_bounded_and_respected() -> None:
+    assert _explicit_animal_limit("Show me one female mouse with MRI") == 1
+    assert _explicit_animal_limit("Only two examples, please") == 2
+    assert _explicit_animal_limit("Show me 5 APOE44 mice") == 5
+    assert _explicit_animal_limit("Show me 125 female mice") == 10
+    assert _explicit_animal_limit("Find APOE44 mice with available MRI") is None
+
+
+def test_server_caps_discovery_even_when_model_requests_too_many(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[int] = []
+
+    def discover(
+        filters: dict[str, object], limit: int, relational: object
+    ) -> dict[str, object]:
+        calls.append(limit)
+        return {
+            "animals": [],
+            "returned_count": 0,
+            "total_count": 0,
+            "active_filters": filters,
+            "warnings": [],
+            "source": {
+                "kind": "neo4j",
+                "source_id": "QIAL-DB animal graph",
+                "label": "Neo4j animal records",
+            },
+            "count_reference": None,
+        }
+
+    monkeypatch.setattr(agent_module, "discover_research_animals", discover)
+    assistant = ResearchAssistant(AppSettings(openai_api_key="test-key"))
+    context = agent_module._ToolContext(
+        AppSettings(openai_api_key="test-key"),
+        agent_module._Conversation(),
+        max_animal_results=3,
+    )
+    assistant._dispatch_tool(
+        "discover_animals",
+        json.dumps({"filters": {}, "limit": 10}),
+        context,
+    )
+    context.max_animal_results = 5
+    context.explicit_animal_limit = True
+    assistant._dispatch_tool(
+        "discover_animals",
+        json.dumps({"filters": {}, "limit": 3}),
+        context,
+    )
+
+    assert calls == [3, 5]
+
+
+def test_animal_count_uses_live_retrieval_and_is_returned_without_examples(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    observed_filters: list[dict[str, object]] = []
+
+    def count(filters: dict[str, object]) -> dict[str, object]:
+        observed_filters.append(filters)
+        return {
+            "count": 125,
+            "filters": filters,
+            "source": "Neo4j read-only animal graph",
+        }
+
+    monkeypatch.setattr(agent_module, "count_research_animals", count)
+    fake_responses = _FakeResponses(
+        [
+            SimpleNamespace(
+                output=[
+                    SimpleNamespace(
+                        type="function_call",
+                        name="count_matching_animals",
+                        call_id="count-1",
+                        arguments=json.dumps({"filters": {"sex": "female"}}),
+                    )
+                ],
+                output_text="",
+            ),
+            SimpleNamespace(output=[], output_text="There are matching records."),
+        ]
+    )
+    assistant = ResearchAssistant(
+        AppSettings(openai_api_key="test-key"),
+        client=SimpleNamespace(responses=fake_responses),
+    )
+
+    response = assistant.answer(ChatRequest(message="How many female mice are there?"))
+
+    assert response.animal_match_count == 125
+    assert response.animal_cards == []
+    assert observed_filters == [{"sex": "female"}]
+    count_output = json.loads(fake_responses.calls[1]["input"][-1]["output"])
+    assert count_output == {
+        "count": 125,
+        "filters": {"sex": "female"},
+        "source": "Neo4j read-only animal graph",
+    }
 
 
 def test_backend_entrypoint_health_route_and_missing_provider_are_explicit() -> None:

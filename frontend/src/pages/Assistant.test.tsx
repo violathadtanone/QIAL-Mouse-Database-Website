@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Link, MemoryRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ImageRecord } from '../types/research'
@@ -35,8 +35,9 @@ const outsideImage: ImageRecord = {
 
 const chatResponse = {
   answer:
-    'One matching animal was found.\n\n- **Interactive MRI** available\n- [unsafe link](javascript:alert(1))\n\n<script>alert(1)</script>',
+    'I found 125 matching animals. Here is one example.\n\n- **Interactive MRI** available\n- [unsafe link](javascript:alert(1))\n\n<script>alert(1)</script>',
   conversation_id: 'conversation-1',
+  animal_match_count: 125,
   active_filters: { sex: 'Female' },
   animal_cards: [
     {
@@ -143,7 +144,7 @@ describe('global research assistant panel', () => {
           if (body.message === 'Only female mice') {
             expect(body.conversation_id).toBe('conversation-1')
             expect(body.history).toEqual([
-              { role: 'user', content: 'Find mice with selected MRI' },
+              { role: 'user', content: 'Find mice with available MRI' },
               { role: 'assistant', content: chatResponse.answer },
             ])
           }
@@ -156,6 +157,32 @@ describe('global research assistant panel', () => {
     )
   })
 
+  it('reports the assistant unavailable when required access is unconfigured', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              status: 'ok',
+              assistant_access_required: true,
+              assistant_access_configured: false,
+              providers: {
+                openai_configured: true,
+                neo4j_configured: true,
+                supabase_publishable_key_configured: true,
+              },
+            }),
+            { headers: { 'Content-Type': 'application/json' } },
+          ),
+      ),
+    )
+    renderSite()
+    fireEvent.click(screen.getByRole('button', { name: 'AI Assistant' }))
+
+    expect(await screen.findByText('Chat unavailable')).toBeInTheDocument()
+  })
+
   it('keeps one conversation across pages and renders bounded research results', async () => {
     renderSite()
     fireEvent.click(screen.getByRole('button', { name: 'AI Assistant' }))
@@ -163,20 +190,25 @@ describe('global research assistant panel', () => {
     expect(
       await screen.findByRole('heading', { name: 'AI Research Assistant' }),
     ).toBeInTheDocument()
+    expect(await screen.findByText('Chat available')).toBeInTheDocument()
     expect(
-      await screen.findByText('Research API and providers configured'),
-    ).toBeInTheDocument()
+      screen.queryByText(
+        'Answers use available records; missing data are not inferred.',
+      ),
+    ).not.toBeInTheDocument()
 
     const input = screen.getByRole('textbox', {
       name: 'Ask about QIAL-DB data',
     })
     fireEvent.change(input, {
-      target: { value: 'Find mice with selected MRI' },
+      target: { value: 'Find mice with available MRI' },
     })
     fireEvent.submit(input.closest('form')!)
 
     expect(
-      await screen.findByText('One matching animal was found.'),
+      await screen.findByText(
+        'I found 125 matching animals. Here is one example.',
+      ),
     ).toBeInTheDocument()
     expect(screen.getByText('APOE44')).toBeInTheDocument()
     expect(screen.getByText('Female')).toBeInTheDocument()
@@ -185,6 +217,15 @@ describe('global research assistant panel', () => {
     expect(screen.getByText('Alzheimers')).toBeInTheDocument()
     expect(screen.getByText('MWM: 3 recorded')).toBeInTheDocument()
     expect(screen.getByText('MRI available')).toBeInTheDocument()
+    expect(
+      screen.getByText(/125 matching animals · 1 representative example shown/),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Browse matching animals' }),
+    ).toHaveAttribute('href', '/database?sex=Female')
+    expect(
+      screen.queryByText('Follow-up filters in effect'),
+    ).not.toBeInTheDocument()
     expect(
       screen.getByRole('link', { name: 'View Research Data' }),
     ).toHaveAttribute('href', '/animals/MOUSE-1?view=research')
@@ -209,23 +250,17 @@ describe('global research assistant panel', () => {
       screen.queryByRole('link', { name: 'unsafe link' }),
     ).not.toBeInTheDocument()
     expect(assistantResponse.querySelector('script')).toBeNull()
-    fireEvent.click(screen.getByText('Research references (3)'))
-    expect(
-      screen.getByText('Recorded animal and study relationships'),
-    ).toBeInTheDocument()
+    expect(screen.queryByText(/Research references/)).not.toBeInTheDocument()
     expect(screen.queryByText('Supabase/MWM')).not.toBeInTheDocument()
     expect(screen.queryByText('animal:MOUSE-1')).not.toBeInTheDocument()
     expect(screen.queryByText('pca_results.json')).not.toBeInTheDocument()
-    expect(
-      screen.getByRole('link', { name: /View Data Visualization/ }),
-    ).toHaveAttribute('href', '/analysis')
 
     fireEvent.click(screen.getByRole('link', { name: 'Open Database' }))
     expect(
       await screen.findByRole('heading', { name: 'Database page' }),
     ).toBeInTheDocument()
     expect(
-      screen.getByText('One matching animal was found.'),
+      screen.getByText('I found 125 matching animals. Here is one example.'),
     ).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('link', { name: 'View Animal Record' }))
@@ -242,12 +277,12 @@ describe('global research assistant panel', () => {
       await screen.findByRole('heading', { name: 'AI Research Assistant' }),
     ).toBeInTheDocument()
     expect(
-      screen.getByText('One matching animal was found.'),
+      screen.getByText('I found 125 matching animals. Here is one example.'),
     ).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'New conversation' }))
     expect(
-      screen.queryByText('One matching animal was found.'),
+      screen.queryByText('I found 125 matching animals. Here is one example.'),
     ).not.toBeInTheDocument()
     expect(
       screen.getByText('What would you like to explore?'),
@@ -274,6 +309,7 @@ describe('global research assistant panel', () => {
     const input = await screen.findByRole('textbox', {
       name: 'Ask about QIAL-DB data',
     })
+
     const questions = [
       'Find APOE ε4 mice with a high-fat diet and available MRI.',
       'Which animals have both behavior and anatomy records?',
@@ -291,41 +327,251 @@ describe('global research assistant panel', () => {
     expect(
       vi
         .mocked(fetch)
-        .mock.calls.filter(([url]) =>
-          String(url).endsWith('/research/chat'),
-        ),
+        .mock.calls.filter(([url]) => String(url).endsWith('/research/chat')),
     ).toHaveLength(0)
+  })
+
+  it('shows a live waiting state and prevents duplicate submissions', async () => {
+    let resolveChat: ((response: Response) => void) | undefined
+    const fetchMock = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).endsWith('/health')) {
+          return new Response(JSON.stringify({ status: 'ok' }), {
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        if (String(input).endsWith('/research/chat')) {
+          return new Promise<Response>((resolve) => {
+            resolveChat = resolve
+            expect(init?.signal).toBeInstanceOf(AbortSignal)
+          })
+        }
+        return new Response('Not found', { status: 404 })
+      },
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    renderSite()
+    fireEvent.click(screen.getByRole('button', { name: 'AI Assistant' }))
+    const message = screen.getByRole('textbox', {
+      name: 'Ask about QIAL-DB data',
+    })
+    fireEvent.change(message, { target: { value: 'Find female mice' } })
+    const form = message.closest('form')!
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+
+    expect(screen.getByText('Searching research data...')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Checking available records and imaging information. This may take a moment.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('article', { name: 'Your message' }),
+    ).toHaveTextContent('Find female mice')
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+    expect(
+      fetchMock.mock.calls.filter(([url]) =>
+        String(url).endsWith('/research/chat'),
+      ),
+    ).toHaveLength(1)
+
+    await act(async () => {
+      resolveChat?.(
+        new Response(JSON.stringify(chatResponse), {
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+    })
+    expect(
+      await screen.findByText(
+        'I found 125 matching animals. Here is one example.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText('Searching research data...'),
+    ).not.toBeInTheDocument()
+  })
+
+  it('surfaces request failures and removes the waiting state', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) =>
+        String(input).endsWith('/health')
+          ? new Response(JSON.stringify({ status: 'ok' }), {
+              headers: { 'Content-Type': 'application/json' },
+            })
+          : new Response(
+              JSON.stringify({
+                detail: 'The service is temporarily unavailable.',
+              }),
+              { status: 503, headers: { 'Content-Type': 'application/json' } },
+            ),
+      ),
+    )
+    renderSite()
+    fireEvent.click(screen.getByRole('button', { name: 'AI Assistant' }))
+    const message = screen.getByRole('textbox', {
+      name: 'Ask about QIAL-DB data',
+    })
+    fireEvent.change(message, { target: { value: 'Find female mice' } })
+    fireEvent.submit(message.closest('form')!)
+
+    expect(
+      await screen.findByRole('alert', {
+        name: '',
+      }),
+    ).toHaveTextContent('Check the connection or try a narrower question.')
+    expect(
+      screen.getByRole('article', { name: 'Assistant response' }),
+    ).toHaveTextContent('HTTP 503')
+    expect(
+      screen.queryByText('Searching research data...'),
+    ).not.toBeInTheDocument()
+  })
+
+  it('shows a timeout instead of silently abandoning a slow request', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+          if (String(input).endsWith('/health')) {
+            return new Response(JSON.stringify({ status: 'ok' }), {
+              headers: { 'Content-Type': 'application/json' },
+            })
+          }
+          return new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => {
+              reject(new DOMException('Aborted', 'AbortError'))
+            })
+          })
+        }),
+      )
+      renderSite()
+      fireEvent.click(screen.getByRole('button', { name: 'AI Assistant' }))
+      const message = screen.getByRole('textbox', {
+        name: 'Ask about QIAL-DB data',
+      })
+      fireEvent.change(message, { target: { value: 'Find female mice' } })
+      fireEvent.submit(message.closest('form')!)
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000)
+      })
+
+      expect(
+        screen.getByRole('article', { name: 'Assistant response' }),
+      ).toHaveTextContent('The research request timed out.')
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Check the connection or try a narrower question.',
+      )
+      expect(
+        screen.queryByText('Searching research data...'),
+      ).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not present an unfiltered database link for unsupported MRI filters', async () => {
+    const restrictedResponse = {
+      ...chatResponse,
+      active_filters: { sex: 'Female', selected_mri_only: true },
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async (input: RequestInfo | URL) =>
+          new Response(
+            JSON.stringify(
+              String(input).endsWith('/health')
+                ? { status: 'ok' }
+                : restrictedResponse,
+            ),
+            { headers: { 'Content-Type': 'application/json' } },
+          ),
+      ),
+    )
+    renderSite()
+    fireEvent.click(screen.getByRole('button', { name: 'AI Assistant' }))
+    const message = screen.getByRole('textbox', {
+      name: 'Ask about QIAL-DB data',
+    })
+    fireEvent.change(message, {
+      target: { value: 'Find female mice with MRI' },
+    })
+    fireEvent.submit(message.closest('form')!)
+
+    expect(
+      await screen.findByText(
+        /125 matching animals · 1 representative example shown/,
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('link', { name: 'Browse matching animals' }),
+    ).not.toBeInTheDocument()
   })
 
   it('distinguishes an available API from incomplete provider configuration', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (input: RequestInfo | URL) =>
-        new Response(
-          JSON.stringify(
-            String(input).endsWith('/health')
-              ? {
-                  status: 'ok',
-                  providers: {
-                    openai_configured: true,
-                    neo4j_configured: false,
-                    supabase_publishable_key_configured: true,
-                  },
-                }
-              : chatResponse,
+      vi.fn(
+        async (input: RequestInfo | URL) =>
+          new Response(
+            JSON.stringify(
+              String(input).endsWith('/health')
+                ? {
+                    status: 'ok',
+                    providers: {
+                      openai_configured: true,
+                      neo4j_configured: false,
+                      supabase_publishable_key_configured: true,
+                    },
+                  }
+                : chatResponse,
+            ),
+            { headers: { 'Content-Type': 'application/json' } },
           ),
-          { headers: { 'Content-Type': 'application/json' } },
-        ),
       ),
     )
     renderSite()
     fireEvent.click(screen.getByRole('button', { name: 'AI Assistant' }))
 
-    expect(
-      await screen.findByText(
-        'Research API available; provider configuration incomplete',
+    expect(await screen.findByText('Chat unavailable')).toBeInTheDocument()
+  })
+
+  it('shows a connecting status until required providers are confirmed', async () => {
+    let resolveHealth: ((response: Response) => void) | undefined
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        if (String(input).endsWith('/health')) {
+          return new Promise<Response>((resolve) => {
+            resolveHealth = resolve
+          })
+        }
+        return Promise.resolve(new Response('Not found', { status: 404 }))
+      }),
+    )
+    renderSite()
+    fireEvent.click(screen.getByRole('button', { name: 'AI Assistant' }))
+
+    expect(screen.getByText('Connecting...')).toBeInTheDocument()
+    resolveHealth?.(
+      new Response(
+        JSON.stringify({
+          status: 'ok',
+          providers: {
+            openai_configured: true,
+            neo4j_configured: true,
+            supabase_publishable_key_configured: true,
+          },
+        }),
+        { headers: { 'Content-Type': 'application/json' } },
       ),
-    ).toBeInTheDocument()
+    )
+    expect(await screen.findByText('Chat available')).toBeInTheDocument()
   })
 
   it('distinguishes recorded MRI from interactive MRI availability', async () => {
@@ -360,9 +606,7 @@ describe('global research assistant panel', () => {
     fireEvent.submit(message.closest('form')!)
 
     expect(
-      await screen.findByText(
-        'MRI recorded — interactive viewer unavailable',
-      ),
+      await screen.findByText('MRI recorded — interactive viewer unavailable'),
     ).toBeInTheDocument()
     expect(screen.queryByTestId('assistant-image-card')).not.toBeInTheDocument()
   })
@@ -376,6 +620,7 @@ describe('global research assistant panel', () => {
             JSON.stringify({
               status: 'ok',
               assistant_access_required: true,
+              assistant_access_configured: true,
             }),
             { headers: { 'Content-Type': 'application/json' } },
           )
@@ -400,12 +645,14 @@ describe('global research assistant panel', () => {
       name: 'Ask about QIAL-DB data',
     })
     fireEvent.change(message, {
-      target: { value: 'Find selected MRI records' },
+      target: { value: 'Find available MRI records' },
     })
     fireEvent.submit(message.closest('form')!)
 
     expect(
-      await screen.findByText('One matching animal was found.'),
+      await screen.findByText(
+        'I found 125 matching animals. Here is one example.',
+      ),
     ).toBeInTheDocument()
     const headers = new Headers(chatOptions[0]?.headers)
     expect(headers.get('Authorization')).toBe('Bearer temporary-code')

@@ -26,6 +26,7 @@ production-qial-backup.sql
 qial-supabase.sql
 *.sql
 *.docx
+README.md
 /Brain-Color-MRI-Scan.jpg
 /qial_log0-768x478.jpg
 /duke-reserach-saves-lives_300x223.png

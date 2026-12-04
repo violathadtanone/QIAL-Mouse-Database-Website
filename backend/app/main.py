@@ -170,6 +170,8 @@ def health() -> dict[str, object]:
         },
         "assistant_access_required": bool(settings.assistant_access_token)
         or settings.require_assistant_access,
+        "assistant_access_configured": not settings.require_assistant_access
+        or bool(settings.assistant_access_token),
         "neo4j_access_mode": "application-enforced read-only session",
     }
 

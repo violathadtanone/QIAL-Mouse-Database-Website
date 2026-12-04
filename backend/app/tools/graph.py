@@ -6,10 +6,10 @@ from neo4j import GraphDatabase, READ_ACCESS
 from neo4j.exceptions import Neo4jError
 
 from backend.app.schemas import AnimalCard, ImageRecord
-from backend.app.tools.artifacts import _read_artifact, count_matching_animals
+from backend.app.tools.artifacts import _read_artifact
 from backend.app.tools.relational import RelationalRepository, ResearchSourceUnavailable
 from qial_pipeline.graph_ingest import load_graph_connection
-from qial_pipeline.graph_queries import discover_animals, similar_animals
+from qial_pipeline.graph_queries import count_animals, discover_animals, similar_animals
 
 
 _GRAPH_TIMEOUT_SECONDS = 8.0
@@ -169,6 +169,7 @@ def discover_research_animals(
             with session.begin_transaction(
                 timeout=_GRAPH_TIMEOUT_SECONDS
             ) as transaction:
+                total_count = count_animals(transaction, **filters)
                 records = discover_animals(
                     transaction,
                     **filters,
@@ -184,18 +185,14 @@ def discover_research_animals(
     warnings: list[str] = []
     try:
         snapshot_rows = _snapshot_rows()
-        count_result = count_matching_animals(filters)
-        total_count: int | None = int(count_result["count"])
         if total_count <= limit and total_count != len(records):
-            total_count = None
             warnings.append(
-                "The Neo4j result size disagreed with the published snapshot count; no exact total is reported."
+                "The Neo4j match count disagreed with the bounded result size."
             )
     except (OSError, RuntimeError, ValueError, KeyError):
         snapshot_rows = {}
-        total_count = None
         warnings.append(
-            "An exact count from the published animal-summary snapshot was unavailable."
+            "The published animal summary was unavailable; measurement counts may be incomplete."
         )
 
     image_rows: dict[str, dict[str, Any]] = {}
@@ -239,12 +236,11 @@ def discover_research_animals(
         )
         for record in records
     ]
-    source_id = "graph_data.json"
     return {
         "animals": [card.model_dump(mode="json") for card in cards],
         "returned_count": len(cards),
         "total_count": total_count,
-        "count_source": source_id if total_count is not None else None,
+        "count_source": "Neo4j read-only animal graph",
         "active_filters": filters,
         "warnings": warnings,
         "source": {
@@ -252,15 +248,39 @@ def discover_research_animals(
             "source_id": "QIAL-DB animal graph",
             "label": "Neo4j recorded animal, study, behavior, anatomy, and selected MRI associations",
         },
-        "count_reference": (
-            {
-                "kind": "analysis_artifact",
-                "source_id": source_id,
-                "label": "Published animal-level graph summary snapshot",
-            }
-            if total_count is not None
-            else None
-        ),
+        "count_reference": None,
+    }
+
+
+def count_research_animals(filters: dict[str, Any]) -> dict[str, Any]:
+    unknown = set(filters) - _GRAPH_FILTERS
+    if unknown:
+        raise ValueError(f"Unsupported animal filters: {', '.join(sorted(unknown))}.")
+    connection = load_graph_connection()
+    driver = GraphDatabase.driver(
+        connection.uri,
+        auth=(connection.username, connection.password),
+        connection_timeout=_GRAPH_TIMEOUT_SECONDS,
+        max_connection_pool_size=4,
+    )
+    try:
+        with driver.session(
+            database=connection.database, default_access_mode=READ_ACCESS
+        ) as session:
+            with session.begin_transaction(
+                timeout=_GRAPH_TIMEOUT_SECONDS
+            ) as transaction:
+                total_count = count_animals(transaction, **filters)
+    except Neo4jError as error:
+        raise ResearchSourceUnavailable(
+            "The read-only Neo4j research graph count failed."
+        ) from error
+    finally:
+        driver.close()
+    return {
+        "count": total_count,
+        "filters": filters,
+        "source": "Neo4j read-only animal graph",
     }
 
 

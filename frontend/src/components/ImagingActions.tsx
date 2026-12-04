@@ -1,25 +1,17 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
 import type { ImageRecord } from '../types/research'
-import { cloudJson, MissingCloudObject, originalFilename, originalFileUrl, UnusableCloudVolume, useViewerMetadata } from '../data/imagingAvailability'
+import { MissingCloudObject, originalFilename, originalFileUrl, UnusableCloudVolume, useOriginalFileMetadata, useViewerMetadata } from '../data/imagingAvailability'
 import { isDerivedSegmentationRecord } from '../data/prototypeImaging'
 import { prepareNeuroglancer } from '../utils/neuroglancerState'
 
-export function ImagingActions({ image, images, details = true, detailsLabel = 'View Record' }: { image: ImageRecord; images: ImageRecord[]; details?: boolean; detailsLabel?: string }) {
+export function ImagingActions({ image, images }: { image: ImageRecord; images: ImageRecord[] }) {
   const metadata = useViewerMetadata(image)
   const isSegmentation = isDerivedSegmentationRecord(image)
   const [busy,setBusy] = useState(false), [notice,setNotice] = useState(''), [overlay,setOverlay] = useState(true)
   const [prepared,setPrepared] = useState<string | null>(null)
   let fileUrl: string | null = null, filename = ''
   try { fileUrl=originalFileUrl(image); filename=originalFilename(image) } catch { fileUrl=null; filename='' }
-  const original = useQuery({
-    queryKey: ['original-file', filename],
-    queryFn: () => cloudJson<{ name: string }>(`nifti/${filename}`, false),
-    enabled: !!filename,
-    retry: false,
-    staleTime: 15 * 60_000,
-  })
+  const original = useOriginalFileMetadata(filename)
   async function openViewer() {
     if (!metadata.data) return
     // Reserve the user-initiated tab before awaiting optional segmentation metadata.
@@ -62,7 +54,6 @@ export function ImagingActions({ image, images, details = true, detailsLabel = '
     <div className="scan-actions-row">
       <button className="button button-primary" disabled={!metadata.data || busy} onClick={() => void openViewer()}>{busy ? 'Preparing viewer…' : 'Open in Neuroglancer'}</button>
       {fileUrl && original.isSuccess ? <a className="button button-outline" href={fileUrl} download={filename}>{image.file_type.startsWith('nii') ? 'Download NIfTI' : 'Download Original'}</a> : <span className="small-copy" role="status">{originalMessage}</span>}
-      {details && <Link className="text-link" to={`/imaging/${encodeURIComponent(image.image_id)}`}>{detailsLabel}</Link>}
     </div>
     {notice && <p className="action-notice" role="status">{notice}</p>}
     {prepared && <a className="text-link" href={prepared} target="_blank" rel="noreferrer">Open prepared Neuroglancer viewer →</a>}

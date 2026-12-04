@@ -13,8 +13,9 @@ from backend.app.config import AppSettings, get_settings
 from backend.app.retrieval.documents import search_documents
 from backend.app.retrieval.schema_catalog import table_catalog, table_spec_map
 from backend.app.schemas import ChatRequest, ChatResponse, SourceReference, TableResult
-from backend.app.tools.artifacts import count_matching_animals, get_analysis_artifact
+from backend.app.tools.artifacts import get_analysis_artifact
 from backend.app.tools.graph import (
+    count_research_animals,
     discover_research_animals,
     find_similar_research_animals,
 )
@@ -40,6 +41,45 @@ GENOTYPE_CATEGORIES = {
 }
 _ANIMAL_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 _VALUE_PATTERN = re.compile(r"^[A-Za-z0-9 _.\-]{1,100}$")
+_ANIMAL_LIMIT_PATTERN = re.compile(
+    r"\b(?:show|find|give|list|return|display)\s+(?:me\s+)?(?:only\s+)?"
+    r"(?P<count>\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|single)"
+    r"\b[^\n.!?]{0,80}\b(?:animals?|mice|mouse|examples?)\b",
+    re.IGNORECASE,
+)
+_ONLY_ANIMAL_LIMIT_PATTERN = re.compile(
+    r"^\s*(?:only|just)\s+"
+    r"(?P<count>\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|single)"
+    r"\s+(?:animals?|mice|mouse|examples?)\b",
+    re.IGNORECASE,
+)
+_NUMBER_WORDS = {
+    "single": 1,
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+}
+_MAX_EXPLICIT_ANIMAL_RESULTS = 10
+
+
+def _explicit_animal_limit(message: str) -> int | None:
+    match = _ANIMAL_LIMIT_PATTERN.search(message) or _ONLY_ANIMAL_LIMIT_PATTERN.search(
+        message
+    )
+    if not match:
+        return None
+    value = match.group("count").casefold()
+    count = _NUMBER_WORDS.get(value)
+    if count is None:
+        count = int(value)
+    return min(count, _MAX_EXPLICIT_ANIMAL_RESULTS)
 
 
 SYSTEM_INSTRUCTIONS = """You are the QIAL-DB research discovery assistant, not a clinical or diagnostic system.
@@ -50,11 +90,11 @@ Never execute or generate unrestricted SQL, Cypher, Python, shell commands, or e
 Never invent records, counts, measurements, study memberships, images, diagnoses, or scientific conclusions.
 Use exact recorded genotype categories. APOE44, APOE44HN, and E4HN are distinct. If a broad APOE epsilon-4 search is requested, explicitly use APOE44 and APOE44HN and state that E4HN is excluded unless the researcher requests it.
 For follow-up searches, retain and refine previous active filters. Set reset_filters=true only for a clearly unrelated search. If the user asks to remove a filter, set that filter to null.
-For exact matching counts use count_matching_animals or count_table_records, not mental arithmetic. Distinguish returned rows from total matches and bounded snapshot counts from live database counts.
+For exact matching counts use count_matching_animals or count_table_records, not mental arithmetic. Distinguish returned examples from the exact live match count and from published artifact snapshot counts.
 DEG values are group-level comparisons and cannot be attributed to individual animals. Study membership is not a disease diagnosis. Distinguish validated interactive MRI availability from other recorded MRI acquisitions.
 Query Workbench results are precomputed snapshot outputs, not live SQL. PCA is exploratory and not causal or diagnostic.
 If a tool fails or returns no records, say so plainly; never present a successful-looking fallback.
-For broad representative animal requests, prefer a matching record with validated interactive MRI when available. Never relax requested filters or apply this preference to exact lookups or cohort counts.
+For broad representative animal requests, prefer matching records with validated interactive MRI when available. Never relax requested filters or apply this preference to exact lookups or cohort counts. Discovery retrieves at most three example animals by default; honor a request for fewer, and only retrieve more when the researcher explicitly asks for a bounded number (maximum ten). Use the live Neo4j match count supplied by discovery for the exact total. Do not fetch exhaustive animal details; direct researchers to the Database page only when it can apply equivalent filters.
 When structured animal or table results are supplied, keep the narrative concise and avoid repeating every field already shown in the cards.
 Use concise, natural, researcher-friendly answers, report important limitations, and describe evidence in human-readable terms without reciting internal source identifiers."""
 
@@ -114,7 +154,7 @@ class FilterPatch(_ValidatedModel):
 class DiscoverArgs(_ValidatedModel):
     filters: FilterPatch = Field(default_factory=FilterPatch)
     reset_filters: bool = False
-    limit: int = Field(default=8, ge=1, le=10)
+    limit: int = Field(default=3, ge=1, le=10)
 
 
 class CountArgs(_ValidatedModel):
@@ -205,7 +245,7 @@ TOOLS = [
     {
         "type": "function",
         "name": "discover_animals",
-        "description": "Find real animal records and recorded study, behavioral, anatomical, and selected MRI associations in the read-only Neo4j graph. For broad APOE epsilon-4 requests use genotype_categories [APOE44, APOE44HN]; do not add E4HN unless explicitly requested.",
+        "description": "Count exact matches and retrieve a bounded set of animal records with recorded study, behavior, anatomy, and selected MRI associations from the read-only Neo4j graph. Retrieve at most three examples by default and honor only explicitly requested bounded numbers up to ten. For broad APOE epsilon-4 requests use genotype_categories [APOE44, APOE44HN]; do not add E4HN unless explicitly requested.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -237,7 +277,7 @@ TOOLS = [
     {
         "type": "function",
         "name": "count_matching_animals",
-        "description": "Get an exact count and bounded examples from the published animal-level Graph Maker snapshot using research filters.",
+        "description": "Get an exact live animal match count from the read-only Neo4j graph using the supplied research filters. Use this instead of estimating counts or relying on analytical snapshot totals.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -354,6 +394,8 @@ class _ToolContext:
     settings: AppSettings
     conversation: _Conversation
     relational: RelationalRepository | None = None
+    max_animal_results: int = 3
+    explicit_animal_limit: bool = False
 
     def get_relational(self) -> RelationalRepository:
         if self.relational is None:
@@ -444,7 +486,13 @@ class ResearchAssistant:
                     args.reset_filters,
                 )
                 result = discover_research_animals(
-                    filters, args.limit, relational=context.relational
+                    filters,
+                    (
+                        context.max_animal_results
+                        if context.explicit_animal_limit
+                        else min(args.limit, context.max_animal_results)
+                    ),
+                    relational=context.relational,
                 )
                 context.conversation.active_filters = filters
                 sources = [
@@ -463,12 +511,12 @@ class ResearchAssistant:
                     args.filters,
                     args.reset_filters,
                 )
-                result = count_matching_animals(filters)
+                result = count_research_animals(filters)
                 context.conversation.active_filters = filters
                 reference = SourceReference(
-                    kind="analysis_artifact",
-                    source_id="graph_data.json",
-                    label="Published animal-level graph summary snapshot",
+                    kind="neo4j",
+                    source_id="QIAL-DB animal graph",
+                    label="Neo4j read-only animal match count",
                 )
                 return result, [reference], [], None
             if name == "read_table_records":
@@ -674,7 +722,6 @@ class ResearchAssistant:
             for turn in request.history[-self.settings.max_history_messages :]
         ]
         input_items.append({"role": "user", "content": request.message})
-        context = _ToolContext(self.settings, conversation)
         sources = [
             SourceReference(
                 kind="document",
@@ -686,7 +733,15 @@ class ResearchAssistant:
         warnings: list[str] = []
         animal_cards: dict[str, dict[str, Any]] = {}
         table_results: dict[str, dict[str, Any]] = {}
+        animal_counts: dict[str, set[int]] = {}
         used_tool_calls = 0
+        explicit_limit = _explicit_animal_limit(request.message)
+        context = _ToolContext(
+            self.settings,
+            conversation,
+            max_animal_results=explicit_limit or 3,
+            explicit_animal_limit=explicit_limit is not None,
+        )
         try:
             for tool_round in range(self.settings.max_tool_rounds + 1):
                 try:
@@ -735,6 +790,12 @@ class ResearchAssistant:
                             item
                             for item in animal_cards.values()
                         ],
+                        animal_match_count=(
+                            next(iter(next(iter(animal_counts.values()))))
+                            if len(animal_counts) == 1
+                            and len(next(iter(animal_counts.values()))) == 1
+                            else None
+                        ),
                         table_results=[
                             item
                             for item in table_results.values()
@@ -766,9 +827,35 @@ class ResearchAssistant:
                         used_tool_calls += 1
                     sources.extend(item_sources)
                     warnings.extend(item_warnings)
+                    if name in {"discover_animals", "count_matching_animals"}:
+                        matched_count = result.get(
+                            "total_count" if name == "discover_animals" else "count"
+                        )
+                        active_filters = result.get(
+                            "active_filters" if name == "discover_animals" else "filters"
+                        )
+                        if (
+                            isinstance(matched_count, int)
+                            and not isinstance(matched_count, bool)
+                            and isinstance(active_filters, dict)
+                        ):
+                            signature = json.dumps(
+                                active_filters, sort_keys=True, separators=(",", ":")
+                            )
+                            animal_counts.setdefault(signature, set()).add(
+                                matched_count
+                            )
                     if name == "discover_animals":
                         for card in result.get("animals", []):
-                            animal_cards[card["animal_id"]] = card
+                            animal_id = card.get("animal_id")
+                            if (
+                                isinstance(animal_id, str)
+                                and (
+                                    animal_id in animal_cards
+                                    or len(animal_cards) < context.max_animal_results
+                                )
+                            ):
+                                animal_cards[animal_id] = card
                     if table:
                         table_results[table["table"]] = table
                     input_items.append(

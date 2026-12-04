@@ -1,12 +1,14 @@
 ENV_FILE := $(if $(wildcard .env.local),.env.local,.env.example)
 COMPOSE = docker compose --env-file $(ENV_FILE) -f compose.yaml
-PYTHON ?= python3
+PYTHON ?= $(if $(wildcard python/.venv/bin/python),python/.venv/bin/python,python3)
 AIRFLOW_UID := $(shell id -u)
 export AIRFLOW_UID
 export AIRFLOW_DB_PASSWORD AIRFLOW_ADMIN_PASSWORD AIRFLOW_FERNET_KEY AIRFLOW_SECRET_KEY
 
 .DEFAULT_GOAL := help
-.PHONY: help build up down status logs test airflow-up airflow-down
+.PHONY: help build up down status logs test test-python test-frontend test-browser \
+  require-local-config security-check security-check-staged clean-checkout-smoke \
+  airflow-up airflow-down
 
 help:
 	@printf '%s\n' \
@@ -15,15 +17,23 @@ help:
 	  'make down         Stop the website without deleting volumes' \
 	  'make status       Show Compose service health' \
 	  'make logs         Follow frontend and backend logs' \
-	  'make test         Run frontend, backend, and pipeline tests' \
+	  'make test         Run frontend, backend, pipeline, and validation tests' \
+	  'make security-check        Validate repository and working-tree safety' \
+	  'make security-check-staged Validate the actual Git index before committing' \
+	  'make clean-checkout-smoke Build and smoke-test Docker with synthetic settings' \
+	  'make test-browser Run browser integration and accessibility tests' \
 	  'make airflow-up   Start the optional Airflow profile (requires local caches)' \
 	  'make airflow-down Stop Airflow without deleting its metadata volume'
 
-build:
+require-local-config:
+	@test -s .env.local || { echo 'Missing .env.local; copy .env.example and configure existing local providers first.'; exit 1; }
+	$(PYTHON) -m validation.compose_config --env-file .env.local
+
+build: require-local-config
 	$(COMPOSE) build frontend backend
 
-up:
-	$(COMPOSE) up --build --detach frontend
+up: build
+	$(COMPOSE) up --detach frontend backend
 
 down:
 	$(COMPOSE) down
@@ -34,9 +44,27 @@ status:
 logs:
 	$(COMPOSE) logs --follow --tail=100 frontend backend
 
-test:
-	npm --prefix frontend test
-	$(PYTHON) -m pytest backend/tests python/tests
+test-frontend:
+	npm --prefix frontend test -- --maxWorkers=1
+
+test-python:
+	$(PYTHON) -m pytest backend/tests python/tests validation
+
+test: test-frontend test-python
+
+test-browser:
+	QIAL_PREVIEW_URL="$${QIAL_PREVIEW_URL:-http://127.0.0.1:8080}" npm --prefix frontend run test:browser -- --workers=1
+
+security-check:
+	$(PYTHON) -m validation.repository_safety --working-tree
+	$(PYTHON) -m validation.compose_config --env-file .env.example --allow-placeholders
+
+security-check-staged:
+	$(PYTHON) -m validation.repository_safety --staged
+	$(PYTHON) -m validation.compose_config --env-file .env.example --allow-placeholders
+
+clean-checkout-smoke:
+	bash validation/clean_checkout_smoke.sh
 
 airflow-up:
 	@for variable in AIRFLOW_DB_PASSWORD AIRFLOW_ADMIN_PASSWORD AIRFLOW_FERNET_KEY AIRFLOW_SECRET_KEY; do \

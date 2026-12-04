@@ -16,10 +16,12 @@ import type {
   AssistantAnimalCard,
   AssistantMessage,
   AssistantResponse,
-  AssistantSource,
   AssistantTableResult,
   ChatTurn,
 } from '../types/assistant'
+
+const REQUEST_TIMEOUT_MS = 60_000
+const DATABASE_FILTER_KEYS = new Set(['genotype', 'sex', 'diet', 'lifestyle'])
 
 type ApiStatus =
   | 'checking'
@@ -43,6 +45,11 @@ function providersAreConfigured(payload: unknown): boolean {
     return false
   }
   const providers = payload.providers
+  const requiredAccessIsUnconfigured =
+    'assistant_access_required' in payload &&
+    payload.assistant_access_required === true &&
+    (!('assistant_access_configured' in payload) ||
+      payload.assistant_access_configured !== true)
   return (
     typeof providers === 'object' &&
     providers !== null &&
@@ -51,7 +58,8 @@ function providersAreConfigured(payload: unknown): boolean {
     'neo4j_configured' in providers &&
     providers.neo4j_configured === true &&
     'supabase_publishable_key_configured' in providers &&
-    providers.supabase_publishable_key_configured === true
+    providers.supabase_publishable_key_configured === true &&
+    !requiredAccessIsUnconfigured
   )
 }
 
@@ -108,73 +116,26 @@ function publicTableRoute(table: string): string | null {
     : null
 }
 
-function sourcePresentation(
-  source: AssistantSource,
-  response: AssistantResponse,
-  hasAnimalCards: boolean,
-): { description: string; action?: { label: string; to: string } } {
-  switch (source.kind) {
-    case 'neo4j':
-      return {
-        description: 'Recorded animal and study relationships',
-        ...(!hasAnimalCards
-          ? { action: { label: 'View Research Data', to: '/database' } }
-          : {}),
-      }
-    case 'supabase': {
-      const table = source.source_id.startsWith('Supabase/')
-        ? source.source_id.slice('Supabase/'.length)
-        : ''
-      const spec = publicTableConfigs.find((entry) => entry.table === table)
-      const alreadyShown = (response.table_results ?? []).some(
-        (result) => result.table === table,
-      )
-      const route = publicTableRoute(table)
-      return {
-        description: spec ? `${spec.label} records` : 'Recorded research data',
-        ...(!alreadyShown && route
-          ? { action: { label: 'View Database Table', to: route } }
-          : {}),
-      }
-    }
-    case 'analysis_artifact':
-      if (source.source_id === 'query_workbench.json') {
-        return {
-          description: 'Reviewed, precomputed research queries',
-          action: {
-            label: 'View Research Data',
-            to: '/database?view=queries',
-          },
-        }
-      }
-      if (source.source_id === 'pca_results.json') {
-        return {
-          description: 'Exploratory principal component analysis',
-          action: { label: 'View Data Visualization', to: '/analysis' },
-        }
-      }
-      if (
-        source.source_id === 'analysis_summary.json' ||
-        source.source_id === 'graph_data.json'
-      ) {
-        return {
-          description: 'Published research summary and data visualization',
-          action: { label: 'View Data Visualization', to: '/analysis' },
-        }
-      }
-      return { description: 'Published dataset coverage and limitations' }
-    case 'document':
-      if (source.source_id === 'verified-schema-catalog') {
-        return {
-          description: 'Verified database table guide',
-          action: {
-            label: 'View Database Table',
-            to: '/database?view=tables',
-          },
-        }
-      }
-      return { description: source.label }
+function matchingAnimalsRoute(
+  filters: Record<string, unknown> | undefined,
+): string | null {
+  const entries = Object.entries(filters ?? {})
+  if (
+    entries.some(
+      ([key, value]) =>
+        !DATABASE_FILTER_KEYS.has(key) ||
+        typeof value !== 'string' ||
+        !value.trim(),
+    )
+  ) {
+    return null
   }
+  const params = new URLSearchParams()
+  for (const [key, value] of entries) {
+    if (typeof value === 'string') params.set(key, value)
+  }
+  const query = params.toString()
+  return query ? `/database?${query}` : '/database'
 }
 
 function AssistantAnimalResult({ animal }: { animal: AssistantAnimalCard }) {
@@ -259,8 +220,6 @@ function AssistantAnimalResult({ animal }: { animal: AssistantAnimalCard }) {
               key={image.image_id}
               image={image}
               images={imageCandidates}
-              recordLinkLabel="View Imaging Record"
-              linkedTitle={false}
               linkedAnimal={false}
             />
           ))}
@@ -331,16 +290,32 @@ function AssistantResponseDetails({
 }: {
   response: AssistantResponse
 }) {
-  const filters = Object.entries(response.active_filters ?? {}).filter(
-    ([, value]) =>
-      value !== null &&
-      value !== undefined &&
-      value !== '' &&
-      !(Array.isArray(value) && value.length === 0),
-  )
+  const databaseRoute =
+    response.animal_match_count === null ||
+    response.animal_match_count === undefined
+      ? null
+      : matchingAnimalsRoute(response.active_filters)
 
   return (
     <div className="assistant-response-details">
+      {response.animal_match_count !== null &&
+        response.animal_match_count !== undefined && (
+          <div className="assistant-result-count" role="status">
+            <p>
+              {response.animal_match_count.toLocaleString('en-US')} matching{' '}
+              {response.animal_match_count === 1 ? 'animal' : 'animals'}
+              {(response.animal_cards ?? []).length > 0 &&
+                ` · ${(response.animal_cards ?? []).length} representative ${
+                  (response.animal_cards ?? []).length === 1
+                    ? 'example'
+                    : 'examples'
+                } shown`}
+            </p>
+            {databaseRoute && (
+              <Link to={databaseRoute}>Browse matching animals</Link>
+            )}
+          </div>
+        )}
       {(response.animal_cards ?? []).map((animal) => (
         <AssistantAnimalResult key={animal.animal_id} animal={animal} />
       ))}
@@ -350,52 +325,11 @@ function AssistantResponseDetails({
           result={result}
         />
       ))}
-      {filters.length > 0 && (
-        <details className="assistant-source-detail">
-          <summary>Follow-up filters in effect</summary>
-          <ul>
-            {filters.map(([name, value]) => (
-              <li key={name}>
-                {name.replaceAll('_', ' ')}: {stringValue(value)}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
       {(response.warnings ?? []).map((warning, index) => (
         <p className="assistant-warning" key={`${warning}-${index}`}>
           {warning}
         </p>
       ))}
-      {(response.sources ?? []).length > 0 && (
-        <details className="assistant-source-detail">
-          <summary>
-            Research references ({response.sources?.length ?? 0})
-          </summary>
-          <ul>
-            {response.sources?.map((source, index) => {
-              const presentation = sourcePresentation(
-                source,
-                response,
-                (response.animal_cards ?? []).length > 0,
-              )
-              return (
-                <li key={`${source.kind}-${index}`}>
-                  <strong>{presentation.description}</strong>
-                  {presentation.action && (
-                    <>
-                      {' '}
-                      <Link to={presentation.action.to}>
-                        {presentation.action.label} →
-                      </Link>
-                    </>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-        </details>
-      )}
     </div>
   )
 }
@@ -423,6 +357,7 @@ export function Assistant({
   const conversationRef = useRef<HTMLDivElement>(null)
   const controllerRef = useRef<AbortController | null>(null)
   const requestVersionRef = useRef(0)
+  const requestPendingRef = useRef(false)
 
   useEffect(() => {
     if (!apiBase) return
@@ -472,6 +407,7 @@ export function Assistant({
     requestVersionRef.current += 1
     controllerRef.current?.abort()
     controllerRef.current = null
+    requestPendingRef.current = false
     setPending(false)
     setRequestError('')
     setDraft('')
@@ -486,7 +422,7 @@ export function Assistant({
     if (
       !apiBase ||
       !message ||
-      pending ||
+      requestPendingRef.current ||
       (accessRequired && !accessCode.trim())
     ) {
       return
@@ -494,7 +430,13 @@ export function Assistant({
 
     const requestVersion = ++requestVersionRef.current
     const controller = new AbortController()
+    requestPendingRef.current = true
     controllerRef.current = controller
+    let timedOut = false
+    const timeoutId = window.setTimeout(() => {
+      timedOut = true
+      controller.abort()
+    }, REQUEST_TIMEOUT_MS)
     const history: ChatTurn[] = messages
       .filter((item) => !item.isError)
       .map((item) => ({ role: item.role, content: item.content }))
@@ -559,14 +501,15 @@ export function Assistant({
         },
       ])
     } catch (error) {
-      if (
-        controller.signal.aborted ||
-        requestVersion !== requestVersionRef.current
-      ) {
+      if (requestVersion !== requestVersionRef.current) {
         return
       }
-      const message =
-        error instanceof Error
+      if (controller.signal.aborted && !timedOut) {
+        return
+      }
+      const message = timedOut
+        ? 'The research request timed out. Please try again or narrow the question.'
+        : error instanceof Error
           ? error.message
           : 'An unexpected error occurred while contacting the research API.'
       if (error instanceof TypeError) setApiStatus('unavailable')
@@ -581,7 +524,9 @@ export function Assistant({
         },
       ])
     } finally {
+      window.clearTimeout(timeoutId)
       if (requestVersion === requestVersionRef.current) {
+        requestPendingRef.current = false
         controllerRef.current = null
         setPending(false)
       }
@@ -596,12 +541,11 @@ export function Assistant({
   }
 
   const apiStatusText = {
-    checking: 'Checking research API',
-    available: 'Research API and providers configured',
-    'providers-unconfigured':
-      'Research API available; provider configuration incomplete',
-    unavailable: 'Research API unavailable',
-    'not-configured': 'Hosted AI not enabled',
+    checking: 'Connecting...',
+    available: 'Chat available',
+    'providers-unconfigured': 'Chat unavailable',
+    unavailable: 'Chat unavailable',
+    'not-configured': 'Chat unavailable',
   }[apiStatus]
 
   return (
@@ -661,6 +605,7 @@ export function Assistant({
         className="assistant-conversation"
         ref={conversationRef}
         aria-label="Conversation"
+        aria-busy={pending}
       >
         {messages.length === 0 ? (
           <div className="assistant-welcome">
@@ -707,9 +652,6 @@ export function Assistant({
                 </li>
               ))}
             </ul>
-            <p className="assistant-scientific-note">
-              Answers use available records; missing data are not inferred.
-            </p>
           </div>
         ) : (
           messages.map((message) => (
@@ -727,7 +669,11 @@ export function Assistant({
                     urlTransform={safeMarkdownUrl}
                     components={{
                       a: ({ href, children }) =>
-                        href ? <a href={href}>{children}</a> : <span>{children}</span>,
+                        href ? (
+                          <a href={href}>{children}</a>
+                        ) : (
+                          <span>{children}</span>
+                        ),
                       img: () => null,
                     }}
                   >
@@ -744,8 +690,15 @@ export function Assistant({
           ))
         )}
         {pending && (
-          <p className="assistant-pending" role="status">
-            <span aria-hidden="true" /> Searching research records…
+          <p className="assistant-pending" role="status" aria-live="polite">
+            <span className="assistant-pending-indicator" aria-hidden="true" />
+            <span>
+              <strong>Searching research data...</strong>
+              <span>
+                Checking available records and imaging information. This may
+                take a moment.
+              </span>
+            </span>
           </p>
         )}
         {requestError && (

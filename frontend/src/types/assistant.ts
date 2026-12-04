@@ -47,6 +47,7 @@ export interface AssistantResponse {
   answer: string
   conversation_id: string
   active_filters?: Record<string, unknown>
+  animal_match_count?: number | null
   animal_cards?: AssistantAnimalCard[]
   table_results?: AssistantTableResult[]
   sources?: AssistantSource[]

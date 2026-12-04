@@ -3,35 +3,38 @@
 -- The public schema is the research API schema. Check dashboard API settings for
 -- any additional exposed schemas, then include them in the schema filters below.
 
--- 1. Effective table privileges, including privileges inherited from PUBLIC/roles.
--- Expected public research access: SELECT true; all write privileges false.
-SELECT c.relname AS relation, c.relkind,
+-- 1. Effective table privileges for both PostgREST API roles, including grants
+-- inherited through PUBLIC and role memberships. Expected: SELECT may be true;
+-- all write privileges must be false.
+SELECT r.role_name, c.relname AS relation, c.relkind,
        c.relrowsecurity AS rls_enabled, c.relforcerowsecurity AS rls_forced,
-       has_table_privilege('anon', c.oid, 'SELECT') AS anon_select,
-       has_table_privilege('anon', c.oid, 'INSERT') AS anon_insert,
-       has_table_privilege('anon', c.oid, 'UPDATE') AS anon_update,
-       has_table_privilege('anon', c.oid, 'DELETE') AS anon_delete,
-       has_table_privilege('anon', c.oid, 'TRUNCATE') AS anon_truncate,
-       has_table_privilege('anon', c.oid, 'REFERENCES') AS anon_references,
-       has_table_privilege('anon', c.oid, 'TRIGGER') AS anon_trigger,
+       has_table_privilege(r.role_name, c.oid, 'SELECT') AS role_select,
+       has_table_privilege(r.role_name, c.oid, 'INSERT') AS role_insert,
+       has_table_privilege(r.role_name, c.oid, 'UPDATE') AS role_update,
+       has_table_privilege(r.role_name, c.oid, 'DELETE') AS role_delete,
+       has_table_privilege(r.role_name, c.oid, 'TRUNCATE') AS role_truncate,
+       has_table_privilege(r.role_name, c.oid, 'REFERENCES') AS role_references,
+       has_table_privilege(r.role_name, c.oid, 'TRIGGER') AS role_trigger,
        c.reloptions
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+CROSS JOIN (VALUES ('anon'), ('authenticated')) AS r(role_name)
 WHERE n.nspname = 'public' AND c.relkind IN ('r','p','v','m','f')
-ORDER BY c.relname;
+ORDER BY r.role_name, c.relname;
 
 -- 2. Column grants can independently allow INSERT/UPDATE despite table revokes.
-SELECT c.relname AS table_name, a.attname AS column_name,
-       has_column_privilege('anon', c.oid, a.attnum, 'INSERT') AS anon_insert,
-       has_column_privilege('anon', c.oid, a.attnum, 'UPDATE') AS anon_update,
-       has_column_privilege('anon', c.oid, a.attnum, 'REFERENCES') AS anon_references
+SELECT r.role_name, c.relname AS table_name, a.attname AS column_name,
+       has_column_privilege(r.role_name, c.oid, a.attnum, 'INSERT') AS role_insert,
+       has_column_privilege(r.role_name, c.oid, a.attnum, 'UPDATE') AS role_update,
+       has_column_privilege(r.role_name, c.oid, a.attnum, 'REFERENCES') AS role_references
 FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
 JOIN pg_namespace n ON n.oid = c.relnamespace
+CROSS JOIN (VALUES ('anon'), ('authenticated')) AS r(role_name)
 WHERE n.nspname = 'public' AND c.relkind IN ('r','p','v','f')
   AND a.attnum > 0 AND NOT a.attisdropped
-  AND (has_column_privilege('anon', c.oid, a.attnum, 'INSERT')
-    OR has_column_privilege('anon', c.oid, a.attnum, 'UPDATE')
-    OR has_column_privilege('anon', c.oid, a.attnum, 'REFERENCES'))
-ORDER BY c.relname, a.attnum;
+  AND (has_column_privilege(r.role_name, c.oid, a.attnum, 'INSERT')
+    OR has_column_privilege(r.role_name, c.oid, a.attnum, 'UPDATE')
+    OR has_column_privilege(r.role_name, c.oid, a.attnum, 'REFERENCES'))
+ORDER BY r.role_name, c.relname, a.attnum;
 
 -- 3. Existing RLS policies. SELECT policies should cover anon or PUBLIC.
 -- Any ALL/INSERT/UPDATE/DELETE policy needs review alongside effective grants.
@@ -50,19 +53,25 @@ JOIN pg_roles member_role ON member_role.oid = memberships.member
 JOIN pg_roles granted_role ON granted_role.oid = memberships.roleid
 WHERE member_role.rolname IN ('anon','authenticated','authenticator')
    OR pg_has_role('anon', member_role.oid, 'MEMBER')
+   OR pg_has_role('authenticated', member_role.oid, 'MEMBER')
 ORDER BY member_role.rolname, granted_role.rolname;
 
--- 5. Schema and sequence privileges; anon should not create API objects.
-SELECT nspname AS schema_name,
-       has_schema_privilege('anon', oid, 'USAGE') AS anon_usage,
-       has_schema_privilege('anon', oid, 'CREATE') AS anon_create
-FROM pg_namespace WHERE nspname IN ('public') ORDER BY nspname;
-SELECT c.relname AS sequence_name,
-       has_sequence_privilege('anon', c.oid, 'USAGE') AS anon_usage,
-       has_sequence_privilege('anon', c.oid, 'SELECT') AS anon_select,
-       has_sequence_privilege('anon', c.oid, 'UPDATE') AS anon_update
+-- 5. Schema and sequence privileges; API roles should not create or write objects.
+SELECT r.role_name, nspname AS schema_name,
+       has_schema_privilege(r.role_name, oid, 'USAGE') AS role_usage,
+       has_schema_privilege(r.role_name, oid, 'CREATE') AS role_create
+FROM pg_namespace
+CROSS JOIN (VALUES ('anon'), ('authenticated')) AS r(role_name)
+WHERE nspname IN ('public')
+ORDER BY r.role_name, nspname;
+SELECT r.role_name, c.relname AS sequence_name,
+       has_sequence_privilege(r.role_name, c.oid, 'USAGE') AS role_usage,
+       has_sequence_privilege(r.role_name, c.oid, 'SELECT') AS role_select,
+       has_sequence_privilege(r.role_name, c.oid, 'UPDATE') AS role_update
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-WHERE n.nspname = 'public' AND c.relkind = 'S' ORDER BY c.relname;
+ CROSS JOIN (VALUES ('anon'), ('authenticated')) AS r(role_name)
+WHERE n.nspname = 'public' AND c.relkind = 'S'
+ORDER BY r.role_name, c.relname;
 
 -- 6. Function metadata only: this does NOT execute any function.
 -- EXECUTE may be inherited through PUBLIC. Review every anon-callable function,
@@ -74,6 +83,7 @@ SELECT n.nspname AS schema_name, p.proname AS function_name,
        p.provolatile AS volatility, language.lanname AS language,
        p.proconfig AS function_settings,
        has_function_privilege('anon', p.oid, 'EXECUTE') AS anon_execute,
+       has_function_privilege('authenticated', p.oid, 'EXECUTE') AS authenticated_execute,
        p.proacl AS explicit_acl
 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
 JOIN pg_roles owner_role ON owner_role.oid = p.proowner

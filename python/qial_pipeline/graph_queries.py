@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 MAX_DISCOVERY_RESULTS = 100
 
-DISCOVER_ANIMALS = """
+_DISCOVERY_FILTERS = """
 MATCH (snapshot:GraphSnapshot {source_name: 'qial-db'})
 MATCH (a:Animal)
 WHERE a.source_snapshot_sha256 = snapshot.source_snapshot_sha256
@@ -36,6 +36,13 @@ WHERE a.source_snapshot_sha256 = snapshot.source_snapshot_sha256
   AND (NOT $require_anatomical_data OR EXISTS {
     MATCH (a)-[:HAS_ANATOMICAL_DATA]->(:BrainRegion)
   })
+"""
+
+COUNT_DISCOVERY_ANIMALS = _DISCOVERY_FILTERS + """
+RETURN count(DISTINCT a) AS count
+"""
+
+DISCOVER_ANIMALS = _DISCOVERY_FILTERS + """
 WITH a, EXISTS {
   MATCH (a)-[:HAS_IMAGING]->(:Imaging {
     selected_prototype_mri: true,
@@ -166,6 +173,91 @@ def _bounded_limit(limit: int) -> int:
     return limit
 
 
+def _discovery_parameters(
+    *,
+    animal_id: str | None = None,
+    genotype: str | None = None,
+    genotype_categories: Sequence[str] | None = None,
+    sex: str | None = None,
+    diet: str | None = None,
+    lifestyle: str | None = None,
+    selected_mri_only: bool = False,
+    require_mwm: bool = False,
+    require_nor: bool = False,
+    require_fear_conditioning: bool = False,
+    require_behavioral_data: bool = False,
+    require_anatomical_data: bool = False,
+) -> dict[str, Any]:
+    if genotype is not None and genotype_categories is not None:
+        raise ValueError(
+            "Choose exact genotype or explicit genotype_categories, not both."
+        )
+    categories = (
+        list(
+            dict.fromkeys(
+                category.strip()
+                for category in genotype_categories
+                if category.strip()
+            )
+        )
+        if genotype_categories is not None
+        else None
+    )
+    if categories == []:
+        raise ValueError("genotype_categories must contain at least one category.")
+    return {
+        "animal_id": animal_id,
+        "genotype": genotype,
+        "genotype_categories": categories,
+        "sex": sex,
+        "diet": diet,
+        "lifestyle": lifestyle,
+        "selected_mri_only": bool(selected_mri_only),
+        "require_mwm": bool(require_mwm),
+        "require_nor": bool(require_nor),
+        "require_fear_conditioning": bool(require_fear_conditioning),
+        "require_behavioral_data": bool(require_behavioral_data),
+        "require_anatomical_data": bool(require_anatomical_data),
+    }
+
+
+def count_animals(
+    session: Any,
+    *,
+    animal_id: str | None = None,
+    genotype: str | None = None,
+    genotype_categories: Sequence[str] | None = None,
+    sex: str | None = None,
+    diet: str | None = None,
+    lifestyle: str | None = None,
+    selected_mri_only: bool = False,
+    require_mwm: bool = False,
+    require_nor: bool = False,
+    require_fear_conditioning: bool = False,
+    require_behavioral_data: bool = False,
+    require_anatomical_data: bool = False,
+) -> int:
+    """Count matching graph records using the exact discovery predicates."""
+    parameters = _discovery_parameters(
+        animal_id=animal_id,
+        genotype=genotype,
+        genotype_categories=genotype_categories,
+        sex=sex,
+        diet=diet,
+        lifestyle=lifestyle,
+        selected_mri_only=selected_mri_only,
+        require_mwm=require_mwm,
+        require_nor=require_nor,
+        require_fear_conditioning=require_fear_conditioning,
+        require_behavioral_data=require_behavioral_data,
+        require_anatomical_data=require_anatomical_data,
+    )
+    record = session.run(COUNT_DISCOVERY_ANIMALS, **parameters).single()
+    if record is None or not isinstance(record.get("count"), int):
+        raise RuntimeError("Neo4j did not return an animal match count.")
+    return record["count"]
+
+
 def discover_animals(
     session: Any,
     *,
@@ -184,32 +276,21 @@ def discover_animals(
     limit: int = 20,
 ) -> list[dict[str, Any]]:
     """Find animals with exact recorded filters; broad genotype sets are explicit."""
-    if genotype is not None and genotype_categories is not None:
-        raise ValueError(
-            "Choose exact genotype or explicit genotype_categories, not both."
-        )
-    categories = (
-        list(dict.fromkeys(category.strip() for category in genotype_categories if category.strip()))
-        if genotype_categories is not None
-        else None
+    parameters = _discovery_parameters(
+        animal_id=animal_id,
+        genotype=genotype,
+        genotype_categories=genotype_categories,
+        sex=sex,
+        diet=diet,
+        lifestyle=lifestyle,
+        selected_mri_only=selected_mri_only,
+        require_mwm=require_mwm,
+        require_nor=require_nor,
+        require_fear_conditioning=require_fear_conditioning,
+        require_behavioral_data=require_behavioral_data,
+        require_anatomical_data=require_anatomical_data,
     )
-    if categories == []:
-        raise ValueError("genotype_categories must contain at least one category.")
-    parameters = {
-        "animal_id": animal_id,
-        "genotype": genotype,
-        "genotype_categories": categories,
-        "sex": sex,
-        "diet": diet,
-        "lifestyle": lifestyle,
-        "selected_mri_only": bool(selected_mri_only),
-        "require_mwm": bool(require_mwm),
-        "require_nor": bool(require_nor),
-        "require_fear_conditioning": bool(require_fear_conditioning),
-        "require_behavioral_data": bool(require_behavioral_data),
-        "require_anatomical_data": bool(require_anatomical_data),
-        "limit": _bounded_limit(limit),
-    }
+    parameters["limit"] = _bounded_limit(limit)
     return [dict(record) for record in session.run(DISCOVER_ANIMALS, **parameters)]
 
 
