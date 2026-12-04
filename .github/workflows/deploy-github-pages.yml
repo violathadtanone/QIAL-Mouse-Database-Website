@@ -8,6 +8,14 @@ on:
         required: true
         type: boolean
         default: false
+      assistant_mode:
+        description: Enable only after the hosted Assistant backend is approved and configured
+        required: true
+        type: choice
+        options:
+          - frontend-only
+          - hosted-api
+        default: frontend-only
 
 permissions:
   contents: read
@@ -32,16 +40,22 @@ jobs:
 
       - name: Validate approved public build configuration
         env:
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          ASSISTANT_MODE: ${{ inputs.assistant_mode }}
+          VITE_API_BASE_URL: ${{ inputs.assistant_mode == 'hosted-api' && vars.VITE_API_BASE_URL || '' }}
           VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
           QIAL_GITHUB_PAGES: "true"
         run: |
           set -euo pipefail
-          test -n "$VITE_API_BASE_URL"
           test -n "$VITE_SUPABASE_URL"
           test -n "$VITE_SUPABASE_PUBLISHABLE_KEY"
-          python3 -c 'import os; from urllib.parse import urlparse; value=os.environ["VITE_API_BASE_URL"]; parsed=urlparse(value); assert parsed.scheme == "https" and parsed.netloc and parsed.path.rstrip("/") == "/api" and not parsed.username and not parsed.password'
+          if [[ "$ASSISTANT_MODE" == "hosted-api" ]]; then
+            test -n "$VITE_API_BASE_URL"
+            python3 -c 'import os; from urllib.parse import urlparse; value=os.environ["VITE_API_BASE_URL"]; parsed=urlparse(value); assert parsed.scheme == "https" and parsed.netloc and parsed.path.rstrip("/") == "/api" and not parsed.username and not parsed.password'
+          elif [[ "$ASSISTANT_MODE" != "frontend-only" ]]; then
+            printf '%s\n' 'Unsupported Assistant deployment mode.' >&2
+            exit 1
+          fi
 
       - name: Install frontend dependencies
         run: npm ci --prefix frontend
@@ -49,13 +63,18 @@ jobs:
       - name: Build static frontend
         env:
           QIAL_GITHUB_PAGES: "true"
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          VITE_API_BASE_URL: ${{ inputs.assistant_mode == 'hosted-api' && vars.VITE_API_BASE_URL || '' }}
           VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
         run: |
           set -euo pipefail
           npm --prefix frontend run build
           touch frontend/dist/.nojekyll
+          grep -q '/QIAL-Mouse-Database-Website/' frontend/dist/index.html
+          if grep -R -E 'OPENAI_API_KEY|NEO4J_PASSWORD|QIAL_ASSISTANT_ACCESS_TOKEN' frontend/dist; then
+            printf '%s\n' 'Private provider configuration appeared in the static bundle.' >&2
+            exit 1
+          fi
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4

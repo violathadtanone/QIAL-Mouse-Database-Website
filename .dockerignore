@@ -3,6 +3,10 @@
 .vscode/
 .env
 .env.*
+/QIAL-DB-main_ChaiaEran/
+/production-qial-backup.sql
+/qial-supabase.sql
+/*.docx
 .venv
 **/.venv
 **/__pycache__
@@ -20,13 +24,9 @@ frontend/playwright-report
 python/data/raw
 python/data/processed
 python/data/imaging
+python/data/.airflow-publish.lock
 artifacts
 airflow/.airflow
-QIAL-DB-main_ChaiaEran
-production-qial-backup.sql
-qial-supabase.sql
-*.sql
-*.docx
 README.md
 /Brain-Color-MRI-Scan.jpg
 /qial_log0-768x478.jpg

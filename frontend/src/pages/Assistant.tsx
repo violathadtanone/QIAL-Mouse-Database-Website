@@ -621,9 +621,9 @@ export function Assistant({
                 className="assistant-hosted-notice"
                 role="status"
               >
-                The AI Research Assistant is currently available in the
-                development environment. Interactive AI-powered research
-                discovery will be enabled in the full deployment.
+                The AI Research Assistant is unavailable in this frontend-only
+                deployment because no approved backend API is configured. Local
+                development continues to use the local application API.
               </p>
             )}
             {accessRequired && (

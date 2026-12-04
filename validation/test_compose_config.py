@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from typing import Any
 
 import pytest
 
@@ -15,6 +16,7 @@ from validation.compose_config import (
     PRIVATE_VALUES,
     environment_overrides,
     validate_compose_mapping,
+    validate_container_paths,
     verify_configuration,
 )
 from validation.http_client import ROOT
@@ -31,7 +33,7 @@ def _environment() -> dict[str, str]:
     }
 
 
-def _compose(environment: dict[str, str]) -> dict[str, object]:
+def _compose(environment: dict[str, str]) -> dict[str, Any]:
     return {
         "services": {
             "backend": {"environment": dict(environment)},
@@ -92,6 +94,135 @@ def test_shell_overrides_are_reported_by_variable_name_only() -> None:
     assert environment["OPENAI_API_KEY"] not in json.dumps(overrides)
 
 
+def test_missing_startup_script_is_reported_for_a_dashboard_like_reference(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "pipeline").mkdir()
+    (tmp_path / "pipeline" / "dashboard.py").write_text("", encoding="utf-8")
+    (tmp_path / "Dockerfile").write_text(
+        'FROM python:3.12\nCOPY . /app\nCMD ["python", "pipeline/dashboard/app.py"]\n',
+        encoding="utf-8",
+    )
+    compose = {
+        "services": {
+            "synthetic-dashboard": {
+                "build": {"context": ".", "dockerfile": "Dockerfile"}
+            }
+        }
+    }
+
+    findings = validate_container_paths(compose, root=tmp_path)
+
+    assert (
+        "service 'synthetic-dashboard' startup script is missing: "
+        "pipeline/dashboard/app.py"
+    ) in findings
+
+
+def test_missing_dockerfile_copy_source_is_reported(tmp_path: Path) -> None:
+    (tmp_path / "main.py").write_text("", encoding="utf-8")
+    (tmp_path / "Dockerfile").write_text(
+        "FROM python:3.12\nCOPY pipeline/dashboard/app.py /app/app.py\n"
+        'CMD ["python", "main.py"]\n',
+        encoding="utf-8",
+    )
+    compose = {
+        "services": {
+            "synthetic-dashboard": {
+                "build": {"context": ".", "dockerfile": "Dockerfile"}
+            }
+        }
+    }
+
+    findings = validate_container_paths(compose, root=tmp_path)
+
+    assert (
+        "service 'synthetic-dashboard' Dockerfile COPY/ADD source is missing: "
+        "pipeline/dashboard/app.py"
+    ) in findings
+
+
+def test_missing_build_context_is_reported(tmp_path: Path) -> None:
+    compose = {
+        "services": {
+            "synthetic-dashboard": {
+                "build": {"context": "missing", "dockerfile": "Dockerfile"}
+            }
+        }
+    }
+
+    findings = validate_container_paths(compose, root=tmp_path)
+
+    assert (
+        "service 'synthetic-dashboard' build context does not exist: missing"
+    ) in findings
+
+
+def test_missing_startup_module_is_reported(tmp_path: Path) -> None:
+    (tmp_path / "pipeline").mkdir()
+    (tmp_path / "pipeline" / "dashboard.py").write_text("", encoding="utf-8")
+    (tmp_path / "Dockerfile").write_text(
+        "FROM python:3.12\nCOPY . /app\n"
+        'CMD ["uvicorn", "pipeline.dashboard.app:app"]\n',
+        encoding="utf-8",
+    )
+    compose = {
+        "services": {
+            "synthetic-dashboard": {
+                "build": {"context": ".", "dockerfile": "Dockerfile"}
+            }
+        }
+    }
+
+    findings = validate_container_paths(compose, root=tmp_path)
+
+    assert (
+        "service 'synthetic-dashboard' startup module is missing: "
+        "pipeline.dashboard.app"
+    ) in findings
+
+
+def test_required_frontend_file_cannot_be_ignored_by_git_or_docker(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "src").mkdir()
+    for relative_path in (
+        "package.json",
+        "package-lock.json",
+        "index.html",
+        "nginx.conf",
+        "src/main.tsx",
+    ):
+        file_path = tmp_path / relative_path
+        file_path.parent.mkdir(parents=True, exist_ok=True)
+        file_path.write_text("", encoding="utf-8")
+    (tmp_path / "Dockerfile").write_text(
+        "FROM nginx:alpine\nCOPY . /usr/share/nginx/html\n",
+        encoding="utf-8",
+    )
+    (tmp_path / ".gitignore").write_text("src/main.tsx\n", encoding="utf-8")
+    (tmp_path / ".dockerignore").write_text("src/main.tsx\n", encoding="utf-8")
+    if not shutil.which("git"):
+        pytest.skip("Git is unavailable for the ignore-rule fixture.")
+    subprocess.run(
+        ["git", "init", "--quiet", str(tmp_path)],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    compose = {
+        "services": {
+            "frontend": {"build": {"context": ".", "dockerfile": "Dockerfile"}}
+        }
+    }
+
+    findings = validate_container_paths(compose, root=tmp_path)
+
+    assert any("excluded by .dockerignore: src/main.tsx" in item for item in findings)
+    assert any("Git-ignored: src/main.tsx" in item for item in findings)
+
+
 def test_env_example_compose_configuration_uses_placeholders() -> None:
     findings = verify_configuration(
         ROOT / ".env.example",
@@ -103,7 +234,7 @@ def test_env_example_compose_configuration_uses_placeholders() -> None:
 
 def test_missing_compose_configuration_fails_fast_without_a_local_env_file() -> None:
     docker = shutil.which("docker")
-    if not docker:
+    if docker is None:
         pytest.skip("Docker Compose CLI is unavailable.")
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8") as empty_env:
         empty_env.flush()

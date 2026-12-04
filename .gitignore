@@ -20,6 +20,7 @@ Brain-Color-MRI-Scan.jpg
 /python/data/raw/
 /python/data/processed/
 /python/data/imaging/
+/python/data/.airflow-publish.lock
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

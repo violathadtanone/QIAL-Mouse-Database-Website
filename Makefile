@@ -1,6 +1,6 @@
 ENV_FILE := $(if $(wildcard .env.local),.env.local,.env.example)
 COMPOSE = docker compose --env-file $(ENV_FILE) -f compose.yaml
-PYTHON ?= $(if $(wildcard python/.venv/bin/python),python/.venv/bin/python,python3)
+PYTHON ?= $(if $(VIRTUAL_ENV),$(VIRTUAL_ENV)/bin/python,$(if $(wildcard python/.venv/bin/python),python/.venv/bin/python,python3))
 AIRFLOW_UID := $(shell id -u)
 export AIRFLOW_UID
 export AIRFLOW_DB_PASSWORD AIRFLOW_ADMIN_PASSWORD AIRFLOW_FERNET_KEY AIRFLOW_SECRET_KEY

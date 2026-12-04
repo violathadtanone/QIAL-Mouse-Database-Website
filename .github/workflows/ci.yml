@@ -45,5 +45,24 @@ jobs:
       - name: Build production frontend
         run: npm --prefix frontend run build
 
+      - name: Verify frontend-only GitHub Pages build
+        env:
+          QIAL_GITHUB_PAGES: "true"
+          VITE_SUPABASE_URL: https://ci.invalid
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci
+        run: |
+          set -euo pipefail
+          test -z "${VITE_API_BASE_URL:-}"
+          npm --prefix frontend run build
+          grep -q '/QIAL-Mouse-Database-Website/' frontend/dist/index.html
+          if grep -R -E 'OPENAI_API_KEY|NEO4J_PASSWORD|QIAL_ASSISTANT_ACCESS_TOKEN' frontend/dist; then
+            printf '%s\n' 'Private provider configuration appeared in the static bundle.' >&2
+            exit 1
+          fi
+
+      - name: Install Chromium for synthetic container browser test
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
       - name: Verify clean-checkout Docker configuration and repository security
         run: make clean-checkout-smoke
