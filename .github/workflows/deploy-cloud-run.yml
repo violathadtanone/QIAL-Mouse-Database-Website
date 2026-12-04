@@ -118,8 +118,10 @@ jobs:
         run: |
           set -euo pipefail
           service_url="$(gcloud run services describe "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --format='value(status.url)')"
+          test -n "$service_url"
           identity_token="$(gcloud auth print-identity-token --audiences="$service_url" --include-email)"
+          test -n "$identity_token"
           health="$(curl --silent --show-error --fail --max-time 15 \
             --header "Authorization: Bearer ${identity_token}" \
             "${service_url}/api/health")"
-          python3 -c 'import json,sys; data=json.loads(sys.argv[1]); assert data["status"] == "ok"; assert data["assistant_access_required"] is True; assert data["assistant_access_configured"] is True; assert all(data["providers"].values())'
+          printf '%s' "$health" | python3 -m validation.health_response

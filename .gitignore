@@ -8,6 +8,8 @@ qial-supabase.sql
 .env.local
 qial_log0-768x478.jpg
 Brain-Color-MRI-Scan.jpg
+/duke-reserach-saves-lives.png
+/duke-reserach-saves-lives_300x223.png
 
 # Independent website dependencies and generated output
 /frontend/node_modules/
@@ -222,12 +224,8 @@ cython_debug/
 #   Learn more at https://abstra.io/docs
 .abstra/
 
-# Visual Studio Code
-#   Visual Studio Code specific template is maintained in a separate VisualStudioCode.gitignore that
-#   can be found at https://github.com/github/gitignore/blob/main/Global/VisualStudioCode.gitignore
-#   and can be added to the global gitignore or merged into this file. However, if you prefer, you
-#   could uncomment the following to ignore the entire vscode folder
-# .vscode/
+# Ignore local Visual Studio Code workspace settings.
+.vscode/
 # Temporary file for partial code execution
 tempCodeRunnerFile.py
 

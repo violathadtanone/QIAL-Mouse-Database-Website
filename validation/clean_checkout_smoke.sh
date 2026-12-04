@@ -78,7 +78,7 @@ fi
 
 health="$(curl --silent --show-error --fail --max-time 5 \
   http://127.0.0.1:18080/api/health)"
-python3 -c 'import json,sys; data=json.loads(sys.argv[1]); assert data["status"] == "ok"; assert data["assistant_access_required"] is True; assert data["assistant_access_configured"] is True; assert all(data["providers"].values())' "$health"
+printf '%s' "$health" | python3 -m validation.health_response
 
 chat_status="$(curl --silent --show-error --max-time 5 \
   --output /dev/null --write-out '%{http_code}' \

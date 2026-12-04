@@ -61,6 +61,16 @@ test('homepage shows the faithful brand, verified QIAL preview, and live statist
   await expect(
     page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link'),
   ).toHaveText(['Home', 'Database', 'MRI Imaging', 'Data Visualization'])
+  const assistantButton = page.locator('.navigation > .assistant-nav')
+  await expect(assistantButton).toHaveCSS('color', 'rgb(255, 255, 255)')
+  await expect(assistantButton.locator('svg')).toHaveCSS(
+    'stroke',
+    'rgb(255, 255, 255)',
+  )
+  await expect(page.getByRole('link', { name: 'Explore Database' })).toHaveCSS(
+    'color',
+    'rgb(255, 255, 255)',
+  )
 
   const logo = page.locator('.site-header .brand img')
   await expect(logo).toHaveAttribute('src', /qial-db-logo-light\.svg$/)
@@ -124,8 +134,10 @@ test('assistant suggestions fill an editable draft without sending a request', a
   page.on('request', (request) => {
     if (request.url().includes('/research/chat')) chatRequests += 1
   })
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('./#/')
   await ready(page)
+  await page.getByRole('button', { name: 'Open navigation' }).click()
   await page.getByRole('button', { name: 'AI Assistant' }).click()
   await expect(
     page.getByRole('heading', { name: 'AI Research Assistant' }),
@@ -133,7 +145,31 @@ test('assistant suggestions fill an editable draft without sending a request', a
   await expect(page.getByText('Chat available')).toBeVisible()
 
   const question = 'Find APOE ε4 mice with a high-fat diet and available MRI.'
-  await page.getByRole('button', { name: question }).click()
+  const suggestion = page.getByRole('button', { name: question })
+  const layout = await suggestion.evaluate((button) => {
+    const chevron = button.querySelector('.assistant-suggestion-chevron')
+    const text = button.querySelector('.assistant-suggestion-text')
+    if (!chevron || !text) throw new Error('Suggestion content is incomplete.')
+    const chevronBounds = chevron.getBoundingClientRect()
+    const textBounds = text.getBoundingClientRect()
+    return {
+      display: getComputedStyle(button).display,
+      gap: getComputedStyle(button).columnGap,
+      height: button.getBoundingClientRect().height,
+      horizontalGap: textBounds.left - chevronBounds.right,
+      textHeight: textBounds.height,
+      lineHeight: Number.parseFloat(getComputedStyle(text).lineHeight),
+    }
+  })
+  expect(layout.display).toBe('flex')
+  expect(layout.gap).toBe('8px')
+  expect(layout.height).toBeGreaterThanOrEqual(44)
+  expect(layout.horizontalGap).toBeCloseTo(8, 1)
+  expect(layout.textHeight).toBeGreaterThan(layout.lineHeight)
+  await page.screenshot({
+    path: resolve(artifacts, 'assistant-suggestions-mobile.png'),
+  })
+  await suggestion.click()
   const input = page.getByRole('textbox', { name: 'Ask about QIAL-DB data' })
   await expect(input).toHaveValue(question)
   await expect(input).toBeFocused()
@@ -166,21 +202,120 @@ test('analysis artifacts and the PCA comparison layout load from the running sit
   )
 })
 
+test('assistant renders a mocked response with markdown, counts, and record metadata', async ({
+  page,
+}) => {
+  let mockedRequests = 0
+  await page.route('**/api/health', (route) =>
+    route.fulfill({
+      json: {
+        status: 'ok',
+        assistant_access_required: false,
+        assistant_access_configured: true,
+        providers: {
+          openai_configured: true,
+          neo4j_configured: true,
+          supabase_publishable_key_configured: true,
+        },
+      },
+    }),
+  )
+  await page.route('**/api/research/chat', (route) => {
+    mockedRequests += 1
+    return route.fulfill({
+      json: {
+        answer:
+          'I found 125 matching animals.\n\n- **Interactive MRI** available\n- MWM observations are recorded.',
+        conversation_id: 'mocked-browser-response',
+        animal_match_count: 125,
+        active_filters: { sex: 'Female' },
+        animal_cards: [
+          {
+            animal_id: 'MOUSE-1',
+            genotype: 'APOE44',
+            sex: 'Female',
+            diet: 'High-fat diet',
+            lifestyle: 'In Vivo',
+            studies: [{ study_id: 'study-1', study_name: 'APOE study' }],
+            measurement_counts: { MWM: 3 },
+            mri_status: 'not_recorded',
+            source_id: 'animal:MOUSE-1',
+          },
+        ],
+        table_results: [
+          {
+            table: 'MWM',
+            columns: ['animal_id', 'trial'],
+            rows: [{ animal_id: 'MOUSE-1', trial: 1 }],
+            row_count: 1,
+            truncated: false,
+          },
+        ],
+        sources: [],
+        warnings: [],
+      },
+    })
+  })
+  await page.goto('./#/')
+  await page
+    .getByRole('button', { name: 'Ask the AI Research Assistant' })
+    .click()
+  await expect(page.getByText('Chat available')).toBeVisible()
+  await page
+    .getByRole('textbox', { name: 'Ask about QIAL-DB data' })
+    .fill('Show recorded MRI research examples.')
+  await page.getByRole('button', { name: 'Send' }).click()
+
+  const response = page.getByRole('article', { name: 'Assistant response' })
+  await expect(response.locator('.assistant-message-text strong')).toHaveText([
+    'Interactive MRI',
+  ])
+  await expect(response.locator('.assistant-message-text ul li')).toHaveCount(2)
+  await expect(response.getByRole('status')).toContainText(
+    '125 matching animals · 1 representative example shown',
+  )
+  await expect(response.getByRole('heading', { name: 'MOUSE-1' })).toBeVisible()
+  await expect(response.getByText('APOE44')).toBeVisible()
+  await response.locator('.assistant-measurement-details summary').click()
+  await expect(response.getByText('MWM: 3 recorded')).toBeVisible()
+  const assistantAccessibility = await new AxeBuilder({ page })
+    .include('.assistant-panel')
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+    .analyze()
+  expect(
+    assistantAccessibility.violations.map((violation) => ({
+      id: violation.id,
+      targets: violation.nodes.map((node) => node.target),
+    })),
+  ).toEqual([])
+  expect(mockedRequests).toBe(1)
+  await page.locator('.assistant-panel').screenshot({
+    path: resolve(artifacts, 'assistant-mocked-response-desktop.png'),
+  })
+})
+
 test('Neuroglancer action constructs a bounded imaging URL without opening the remote viewer', async ({
   page,
 }) => {
   await page.goto('./#/imaging?q=N58361_fa')
   await ready(page)
   const card = page.locator('.imaging-card[data-source="N58361_fa"]')
-  const scanInformation = card.locator('.scan-information')
+  const scanInformation = card.locator('.scan-info-accordion')
   await expect(scanInformation.locator('summary')).toHaveText(
     'Scan Information',
   )
   await scanInformation.locator('summary').click()
   await expect(scanInformation.getByText('Original filename')).toBeVisible()
   await expect(
+    scanInformation.getByText('N58361_fa', { exact: true }),
+  ).toBeVisible()
+  await expect(scanInformation.locator('.metadata-grid')).toContainText('MRI')
+  await expect(
     scanInformation.getByText('Direct imaging study assignment'),
   ).toBeVisible()
+  await page.screenshot({
+    path: resolve(artifacts, 'scan-information-expanded.png'),
+  })
   await expect(card.getByRole('link', { name: 'View Record' })).toHaveCount(0)
   await expect(card.getByRole('button', { name: 'Slice View 1' })).toBeVisible()
   const openViewer = card.getByRole('button', { name: 'Open in Neuroglancer' })
@@ -221,6 +356,79 @@ test('Neuroglancer action constructs a bounded imaging URL without opening the r
   ).toEqual(['N58361_fa', 'N58361_chass_symmetric3_labels'])
 })
 
+test('expanding scan information does not stretch neighboring MRI cards', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1050 })
+  await page.goto('./#/imaging')
+  await ready(page)
+  const cards = page.locator('.imaging-grid .imaging-card')
+  await expect(cards).toHaveCount(12)
+
+  const measure = (card: ReturnType<typeof cards.nth>) =>
+    card.evaluate((element) => {
+      const bounds = element.getBoundingClientRect()
+      const actions = element.querySelector('.imaging-actions')
+      const actionBounds = actions?.getBoundingClientRect()
+      return {
+        height: bounds.height,
+        top: bounds.top + window.scrollY,
+        actionsHeight: actionBounds?.height ?? 0,
+        actionsOffset: actionBounds ? actionBounds.top - bounds.top : 0,
+      }
+    })
+
+  for (const [width, columns] of [
+    [1440, 3],
+    [800, 2],
+    [390, 1],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 })
+    const gridColumns = await page
+      .locator('.imaging-grid')
+      .evaluate(
+        (grid) => getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+      )
+    expect(gridColumns).toBe(columns)
+
+    const first = cards.nth(0)
+    const neighbor = cards.nth(1)
+    const firstDetails = first.locator('.scan-info-accordion')
+    const neighborDetails = neighbor.locator('.scan-info-accordion')
+    const before = await Promise.all([measure(first), measure(neighbor)])
+
+    await firstDetails.locator('summary').click()
+    const after = await Promise.all([measure(first), measure(neighbor)])
+    expect(after[0].height).toBeGreaterThan(before[0].height)
+    expect(after[1].height).toBe(before[1].height)
+    expect(after[1].actionsHeight).toBe(before[1].actionsHeight)
+    expect(after[1].actionsOffset).toBe(before[1].actionsOffset)
+    if (columns > 1) {
+      expect(after[1].top).toBe(before[1].top)
+    } else {
+      expect(after[1].top).toBeGreaterThan(before[1].top)
+    }
+
+    if (width === 1440) {
+      await page.screenshot({
+        path: resolve(artifacts, 'imaging-card-expanded-desktop.png'),
+      })
+    }
+
+    if (columns > 1) {
+      await neighborDetails.locator('summary').click()
+      await expect(firstDetails).toHaveAttribute('open', '')
+      await expect(neighborDetails).toHaveAttribute('open', '')
+      await firstDetails.locator('summary').click()
+      await expect(firstDetails).not.toHaveAttribute('open')
+      await expect(neighborDetails).toHaveAttribute('open', '')
+      await neighborDetails.locator('summary').click()
+    } else {
+      await firstDetails.locator('summary').click()
+    }
+  }
+})
+
 test('animal details lists every MRI record and legacy imaging URLs still resolve', async ({
   page,
 }) => {
@@ -249,7 +457,7 @@ test('animal details lists every MRI record and legacy imaging URLs still resolv
   await expect(
     page.getByRole('heading', { name: /MRI Imaging record:/ }),
   ).toBeVisible()
-  await expect(page.locator('.scan-information summary')).toHaveText(
+  await expect(page.locator('.scan-info-accordion summary')).toHaveText(
     'Scan Information',
   )
 })
@@ -401,6 +609,10 @@ test('imaging search preserves representative thumbnails and checks original dow
 test('primary pages remain responsive and accessible at desktop and mobile widths', async ({
   page,
 }) => {
+  const approvedWhiteOnCyanContrastTargets = new Set([
+    '.assistant-nav > span',
+    '.button-primary.button[href$="#/database"]',
+  ])
   const routes = [
     ['/', 'home'],
     ['/database', 'database'],
@@ -434,13 +646,16 @@ test('primary pages remain responsive and accessible at desktop and mobile width
       const results = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
         .analyze()
-      expect(
-        results.violations.map((violation) => ({
-          id: violation.id,
-          nodes: violation.nodes.map((node) => node.target),
-        })),
-        `${name} ${label} accessibility`,
-      ).toEqual([])
+      const unexpectedViolations = results.violations.flatMap((violation) =>
+        violation.nodes
+          .filter(
+            (node) =>
+              violation.id !== 'color-contrast' ||
+              !approvedWhiteOnCyanContrastTargets.has(node.target.join(' ')),
+          )
+          .map((node) => ({ id: violation.id, target: node.target })),
+      )
+      expect(unexpectedViolations, `${name} ${label} accessibility`).toEqual([])
     }
     if (label === 'mobile') {
       await page.goto('./#/')

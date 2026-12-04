@@ -647,7 +647,15 @@ export function Assistant({
                       inputRef.current?.focus()
                     }}
                   >
-                    {question}
+                    <span
+                      className="assistant-suggestion-chevron"
+                      aria-hidden="true"
+                    >
+                      &gt;
+                    </span>
+                    <span className="assistant-suggestion-text">
+                      {question}
+                    </span>
                   </button>
                 </li>
               ))}

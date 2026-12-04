@@ -9,52 +9,42 @@ service creation, credential rotation, deployment, or publication.
 Do not grant public Cloud Run invocation or publish Pages until the owner has
 reviewed the following evidence:
 
-1. A dedicated Neo4j database identity has database-enforced read-only access.
+1. The owner-accepted AuraDB Free privilege limitation is documented, the
+   compensating application controls are verified, and the residual risk is
+   explicitly considered in any separate public-exposure approval.
 2. The Supabase audit below shows no effective write, truncate, schema-creation,
    or unauthorized function privileges for API roles.
 3. The assistant requires a separately supplied access code, its token exists
-   only in Secret Manager, and an OpenAI project hard spend limit is configured.
+   only in Secret Manager, and the assigned OpenAI project or key has a
+   configured hard spend limit with its enforcement delay documented.
 4. The Cloud Run deployment uses a least-privilege runtime identity, bounded
    scaling, and an approved Pages origin.
 5. CI, clean-checkout Docker smoke tests, security checks, and authenticated
    deployment health checks pass.
 
-## Neo4j Aura read-only identity
+## Neo4j AuraDB Free: accepted residual risk
 
-The existing application already opens Neo4j sessions with the driver's
-`READ_ACCESS` mode. That is an application-side guard, not a substitute for
-database authorization.
+The owner has approved retaining the existing AuraDB Free subscription after an
+independent audit. The audited application credentials have `PUBLIC` and
+`console_admin_free` roles, including effective graph `MATCH` and `WRITE`
+privileges plus broad procedure/function, data-loading, index, and constraint
+management privileges. Fine-grained database privilege management is not
+available on this subscription. The application's Neo4j credentials therefore
+remain write-capable; database-enforced least-privilege access is an unresolved
+infrastructure limitation, not a completed security control.
 
-1. In Aura Console, confirm the instance tier and open **Users and roles**.
-   Neo4j documents custom RBAC for AuraDB Business Critical and Virtual
-   Dedicated Cloud. If this Aura instance does not expose database roles, stop:
-   a database-enforced least-privilege identity cannot be established on that
-   tier through the supported RBAC path.
-2. Create a separate database user for the web backend. Assign only the built-in
-   `reader` role, or a custom role limited to `ACCESS` and `MATCH` on the
-   application database. The built-in role may be broader than a single graph;
-   prefer a custom database-scoped role when the Aura tier supports it. Do not
-   assign `admin`, `editor`, `publisher`, or `architect`; do not reuse the
-   owner/admin account.
-3. For a custom role, deny graph writes and procedure/user-function execution
-   unless a documented application query requires them. Review the effective
-   `PUBLIC` role as well: Neo4j documents default procedure and function
-   execution for `PUBLIC`. The backend currently uses direct read queries and
-   does not need procedures.
-4. In Aura's query console, inspect `SHOW ROLE PUBLIC PRIVILEGES` and
-   `SHOW ROLE reader PRIVILEGES`; inspect the new user's assigned roles and
-   effective privileges using the Aura-supported `SHOW USER ... PRIVILEGES`
-   command. Confirm there is no effective graph-write or schema-write
-   privilege and that access is limited to the intended graph wherever the
-   Aura tier supports that scope.
-5. Set the new username/password in the approved Secret Manager secrets
-   `QIAL_NEO4J_USERNAME` and `QIAL_NEO4J_PASSWORD`, then verify the local
-   read-only application can query using that identity before authorizing a
-   deployment.
+The backend compensates at the application layer with approved parameterized
+read queries, bounded graph retrieval, no arbitrary AI-generated Cypher
+execution, read-mode transaction routing, protected backend access,
+server-side credential storage, and safe logging. The driver's `READ_ACCESS`
+mode is a routing hint and application guard; it is not database authorization
+and does not remove the account's write privileges.
 
-Do not change Aura privileges or reuse administrator credentials as part of CI.
-If the tier has no supported separate read-only user, public deployment remains
-blocked pending an owner-approved tier or provider-supported alternative.
+Do not repeat the audit, upgrade the subscription, recreate or re-ingest the
+graph, or attempt to change its privileges as part of this work. The owner's
+decision to retain AuraDB Free accepts this specific residual risk only; it does
+not authorize public backend exposure. Preserve these controls and disclose the
+database privilege limitation in deployment approval and the Phase 11 report.
 
 ## Supabase read-only audit
 
@@ -88,13 +78,17 @@ and re-audited by an authorized administrator before deployment.
   scaling to two instances, they are not a durable global limit.
 - Before enabling public invocation, configure an OpenAI project hard spend
   limit and usage alerts, and verify the project/key assigned to this service.
-  Alerts are not a hard cap, and provider enforcement can lag. Do not treat
-  CORS or the shared access code as a global billing limit. If a durable
-  cross-instance quota is required, the owner must approve a backing service;
-  none is introduced by this change.
-- Never enable public invocation until the access code and hard spend control
-  are verified. The Cloud Run workflow deploys a private service by default.
-  Public `allUsers` invocation is a separate, owner-approved IAM action.
+  OpenAI documents hard limits that can stop affected requests when tracked
+  spend reaches the configured amount, but enforcement is not instantaneous and
+  recorded spend may slightly exceed it. Usage alerts are advisory and do not
+  stop traffic; neither the provider limit nor the application's per-process
+  rate limits are an exact global spending cap. Do not treat CORS or the shared
+  access code as a global billing limit. A durable cross-instance quota would
+  require an owner-approved backing service; none is introduced by this change.
+- Never enable public invocation until the access code, provider hard limit, and
+  their limitations are verified. The Cloud Run workflow deploys a private
+  service by default. Public `allUsers` invocation is a separate, owner-approved
+  IAM action.
 
 ## GitHub Actions and Cloud Run preparation
 
@@ -118,14 +112,19 @@ with an authenticated request. Before an owner enables it:
    Configure Workload Identity Federation with an attribute condition limited
    to this repository and the approved deployment branch.
 4. Grant the deployer only the permissions needed to push to that repository,
-   deploy this Cloud Run service, attach the runtime service account, and invoke
-   the private service for its smoke test. Grant the Cloud Run runtime identity
-   Secret Accessor only on this service's OpenAI key, Neo4j username/password,
-   and assistant-code secrets; do not grant project-wide Secret Accessor.
+   deploy this Cloud Run service, attach the runtime service account, and grant
+   the deployer service account `roles/run.invoker` on this service for the
+   authenticated health smoke test. The workflow authenticates with Workload Identity
+   Federation, mints an ID token with the service URL as its audience, and sends
+   it as a bearer token. Grant the Cloud Run runtime identity Secret Accessor
+   only on this service's OpenAI key, Neo4j username/password, and assistant-code
+   secrets; do not grant project-wide Secret Accessor.
 5. Store versioned secrets in Secret Manager:
    `QIAL_OPENAI_API_KEY`, `QIAL_NEO4J_USERNAME`, `QIAL_NEO4J_PASSWORD`, and
-   `QIAL_ASSISTANT_ACCESS_TOKEN`. Configure the OpenAI project hard limit and
-   Neo4j least-privilege credentials before dispatch.
+   `QIAL_ASSISTANT_ACCESS_TOKEN`. Verify the OpenAI project hard limit and
+   usage alerts. Use the approved AuraDB Free credentials only with the
+   application-level controls described above; do not describe them as
+   database-enforced read-only credentials.
 6. Review the workflow's limits (one vCPU, 1 GiB memory, zero minimum and two
    maximum instances, concurrency four, 90-second request timeout), health
    probes, environment values, and authenticated health result.
@@ -153,10 +152,14 @@ reviewers/branch protection, and set Actions variables:
 
 The Vite production check rejects non-HTTPS API URLs, credentials in URLs,
 localhost, and paths other than `/api`. The build retains the existing
-`/QIAL-Mouse-Database-Website/` base path and includes no OpenAI, Neo4j, or
-assistant access credential. The deployed frontend is not usable against a
-private Cloud Run API from a public browser; do not publish until the API's
-public-access security gate is approved.
+`/QIAL-Mouse-Database-Website/` base path and includes no OpenAI, Neo4j, Cloud
+Run IAM, or assistant access credential. A browser cannot use the application's
+shared access code as a Cloud Run IAM identity token, and a public bundle must
+not contain a service-account credential or IAM token. The deployed frontend
+therefore cannot call the private Cloud Run service directly. The owner must
+approve a browser-compatible authentication or server-side mediation
+architecture before publishing; do not grant public invocation or publish
+Pages until that decision and the other security gates are approved.
 
 ## Smoke test, rollback, and cost handling
 
@@ -189,7 +192,9 @@ usage; GitHub Actions consumption; and OpenAI project usage after each rollout.
 - [Neo4j role management and built-in roles](https://neo4j.com/docs/operations-manual/current/authentication-authorization/manage-roles/)
 - [Cloud Run service secrets](https://docs.cloud.google.com/run/docs/configuring/services/secrets)
 - [Cloud Run container health checks](https://docs.cloud.google.com/run/docs/configuring/instances/healthchecks)
+- [Cloud Run authenticated requests](https://docs.cloud.google.com/run/docs/authenticating/developers)
 - [GitHub Pages custom workflows](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
 - [Supabase API security](https://supabase.com/docs/guides/api/securing-your-api)
 - [Supabase row-level security](https://supabase.com/docs/guides/database/postgres/row-level-security)
 - [OpenAI API spend limits](https://developers.openai.com/api/docs/guides/spend-limits)
+- [OpenAI API usage and spend limit troubleshooting](https://help.openai.com/en/articles/6614457-troubleshooting-api-usage-and-spend-limits)
