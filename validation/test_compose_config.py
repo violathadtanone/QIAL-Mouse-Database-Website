@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from validation.compose_config import (
-    PRIVATE_VALUES,
+    REQUIRED_VALUES,
     environment_overrides,
     validate_compose_mapping,
     validate_container_paths,
@@ -263,4 +263,8 @@ def test_missing_compose_configuration_fails_fast_without_a_local_env_file() -> 
 
     assert result.returncode != 0
     diagnostics = result.stdout + result.stderr
-    assert any(name in diagnostics for name in PRIVATE_VALUES)
+    assert any(
+        f"required variable {name} is missing a value: Set {name} in .env.local"
+        in diagnostics
+        for name in REQUIRED_VALUES
+    )
