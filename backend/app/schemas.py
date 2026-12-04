@@ -43,10 +43,9 @@ class AnimalCard(BaseModel):
     studies: list[dict[str, Any]] = Field(default_factory=list)
     measurement_counts: dict[str, int] = Field(default_factory=dict)
     mri_status: Literal[
-        "selected_collection",
-        "outside_selected_collection",
+        "interactive_available",
+        "viewer_unavailable",
         "not_recorded",
-        "preview_metadata_unavailable",
     ] = "not_recorded"
     selected_mri: list[ImageRecord] = Field(default_factory=list)
     related_images: list[ImageRecord] = Field(default_factory=list)

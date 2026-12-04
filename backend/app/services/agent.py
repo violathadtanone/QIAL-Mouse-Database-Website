@@ -51,10 +51,12 @@ Never invent records, counts, measurements, study memberships, images, diagnoses
 Use exact recorded genotype categories. APOE44, APOE44HN, and E4HN are distinct. If a broad APOE epsilon-4 search is requested, explicitly use APOE44 and APOE44HN and state that E4HN is excluded unless the researcher requests it.
 For follow-up searches, retain and refine previous active filters. Set reset_filters=true only for a clearly unrelated search. If the user asks to remove a filter, set that filter to null.
 For exact matching counts use count_matching_animals or count_table_records, not mental arithmetic. Distinguish returned rows from total matches and bounded snapshot counts from live database counts.
-DEG values are group-level comparisons and cannot be attributed to individual animals. Study membership is not a disease diagnosis. Distinguish selected prototype MRI records from other recorded MRI acquisitions.
+DEG values are group-level comparisons and cannot be attributed to individual animals. Study membership is not a disease diagnosis. Distinguish validated interactive MRI availability from other recorded MRI acquisitions.
 Query Workbench results are precomputed snapshot outputs, not live SQL. PCA is exploratory and not causal or diagnostic.
 If a tool fails or returns no records, say so plainly; never present a successful-looking fallback.
-Use concise answers, report important limitations, and cite the supplied source identifiers in the response."""
+For broad representative animal requests, prefer a matching record with validated interactive MRI when available. Never relax requested filters or apply this preference to exact lookups or cohort counts.
+When structured animal or table results are supplied, keep the narrative concise and avoid repeating every field already shown in the cards.
+Use concise, natural, researcher-friendly answers, report important limitations, and describe evidence in human-readable terms without reciting internal source identifiers."""
 
 
 class _ValidatedModel(BaseModel):

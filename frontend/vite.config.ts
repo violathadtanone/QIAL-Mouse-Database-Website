@@ -8,6 +8,13 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, projectRoot, '')
   const backendPort = Number(env.QIAL_BACKEND_PORT || 8000)
   const hostedApiBase = env.VITE_API_BASE_URL?.trim()
+  const isDockerBuild = env.QIAL_DOCKER_BUILD === 'true'
+  const isGitHubPagesBuild = env.QIAL_GITHUB_PAGES === 'true'
+  if (isDockerBuild && isGitHubPagesBuild) {
+    throw new Error(
+      'Choose either Docker or GitHub Pages as the production target.',
+    )
+  }
   if (
     !Number.isInteger(backendPort) ||
     backendPort < 1 ||
@@ -15,7 +22,16 @@ export default defineConfig(({ mode }) => {
   ) {
     throw new Error('QIAL_BACKEND_PORT must be a valid TCP port.')
   }
-  if (mode === 'production' && hostedApiBase) {
+  if (mode === 'production' && isDockerBuild && hostedApiBase !== '/api') {
+    throw new Error(
+      'Docker builds must use the same-origin VITE_API_BASE_URL=/api.',
+    )
+  }
+  if (
+    mode === 'production' &&
+    hostedApiBase &&
+    !(isDockerBuild && hostedApiBase === '/api')
+  ) {
     let hostedApiUrl: URL
     try {
       hostedApiUrl = new URL(hostedApiBase)
@@ -30,10 +46,17 @@ export default defineConfig(({ mode }) => {
         hostedApiUrl.hostname,
       ) ||
       hostedApiUrl.username ||
-      hostedApiUrl.password
+      hostedApiUrl.password ||
+      hostedApiUrl.search ||
+      hostedApiUrl.hash
     ) {
       throw new Error(
         'Production VITE_API_BASE_URL must be a public HTTPS endpoint.',
+      )
+    }
+    if (hostedApiUrl.pathname.replace(/\/+$/, '') !== '/api') {
+      throw new Error(
+        'Production VITE_API_BASE_URL must end in /api to match the FastAPI routes.',
       )
     }
   }
@@ -44,9 +67,11 @@ export default defineConfig(({ mode }) => {
     // Read the approved root .env.local; never copy credentials into frontend/.
     envDir: projectRoot,
     base:
-      mode === 'production' && env.QIAL_GITHUB_PAGES === 'true'
+      mode === 'production' && isGitHubPagesBuild
         ? githubPagesBase
-        : './',
+        : mode === 'production' && isDockerBuild
+          ? '/'
+          : './',
     server: {
       host: '127.0.0.1',
       port: 5173,

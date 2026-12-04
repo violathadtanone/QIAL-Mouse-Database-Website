@@ -12,6 +12,18 @@ import { ResultPagination } from './ResultPagination'
 import { downloadCsv } from '../utils/csvExport'
 
 const PAGE_SIZE = 25
+const measurementNames: Record<MeasurementTable, string> = {
+  MWM: 'Morris Water Maze (MWM)',
+  NOR: 'Novel Object Recognition (NOR)',
+  FC: 'Fear Conditioning (FC)',
+  Metadata: 'Regional Anatomical Measurements',
+}
+const measurementDescriptions: Record<MeasurementTable, string> = {
+  MWM: 'Spatial learning and memory — how mice learn and remember the location of a hidden platform.',
+  NOR: 'Recognition memory — how mice distinguish familiar objects from unfamiliar ones.',
+  FC: 'Associative learning and memory — responses to previously learned cues or environments.',
+  Metadata: 'Quantitative measurements of individual brain regions.',
+}
 const labels: Record<string, string> = {
   volume_mm3: 'Volume (mm³)',
   mouse_region: 'Region',
@@ -184,7 +196,10 @@ export function AnimalMeasurements({ animalId }: { animalId: string }) {
             })
           }}
         >
-          <summary>{measurementTables[table].title}</summary>
+          <summary>
+            <span>{measurementNames[table]}</span>
+            <small>{measurementDescriptions[table]}</small>
+          </summary>
           {open.has(table) && <MeasurementRows table={table} animalId={animalId} />}
         </details>
       ))}

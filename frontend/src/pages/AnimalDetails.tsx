@@ -1,5 +1,4 @@
-import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useResearchCatalog, studyNames, valueLabel } from '../data/researchCatalog'
 import { animalCharacteristics } from '../data/animalMeasurements'
@@ -16,9 +15,20 @@ import {
 
 export function AnimalDetails() {
   const { animalId = '' } = useParams()
-  const [activeView, setActiveView] = useState<'imaging' | 'research'>(
-    'imaging',
-  )
+  const [searchParams, setSearchParams] = useSearchParams()
+  const activeView =
+    searchParams.get('view') === 'research' ? 'research' : 'imaging'
+  function setActiveView(view: 'imaging' | 'research') {
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current)
+        if (view === 'research') next.set('view', view)
+        else next.delete('view')
+        return next
+      },
+      { replace: true },
+    )
+  }
   const catalog = useResearchCatalog()
   const query = useQuery({
     queryKey: ['animal', animalId],

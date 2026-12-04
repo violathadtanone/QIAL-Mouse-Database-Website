@@ -63,7 +63,7 @@ export function Home() {
               <span>QIAL MRI · VERIFIED SEGMENTATION</span>
               <span>NEUROGLANCER VIEW</span>
             </div>
-            <ScanPreview variant="hero" />
+            <ScanPreview variant="hero" showSourceDetails={false} />
           </div>
         </div>
 
@@ -71,6 +71,14 @@ export function Home() {
       </section>
       <section className="home-contact-section">
         <div className="container home-contact-grid">
+          <div className="home-contact-artwork">
+            <img
+              src={`${import.meta.env.BASE_URL}branding/duke-research-saves-lives.png`}
+              alt="Duke Research Saves Lives"
+              width="447"
+              height="447"
+            />
+          </div>
           <article>
             <span className="eyebrow">ABOUT THE LAB</span>
             <h2>About QIAL</h2>

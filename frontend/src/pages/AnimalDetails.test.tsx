@@ -19,13 +19,13 @@ vi.mock('../data/animalMeasurements', async (importOriginal) => ({
   animalCharacteristics: animalCharacteristicsMock,
 }))
 
-function renderRecord() {
+function renderRecord(initialEntry = '/animals/M1') {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={['/animals/M1']}>
+      <MemoryRouter initialEntries={[initialEntry]}>
         <Routes>
           <Route path="/animals/:animalId" element={<AnimalDetails />} />
         </Routes>
@@ -65,7 +65,32 @@ describe('Animal detail views', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Research Data' }))
     expect(screen.getByText('Associated research measurements')).toBeVisible()
-    expect(screen.getByText('Morris water maze')).toBeInTheDocument()
+    expect(screen.getByText('Morris Water Maze (MWM)')).toBeVisible()
+    expect(screen.getByText(
+      'Spatial learning and memory — how mice learn and remember the location of a hidden platform.',
+    )).toBeVisible()
+    expect(screen.getByText(
+      'Recognition memory — how mice distinguish familiar objects from unfamiliar ones.',
+    )).toBeVisible()
+    expect(screen.getByText('Fear Conditioning (FC)')).toBeVisible()
+    expect(screen.getByText(
+      'Associative learning and memory — responses to previously learned cues or environments.',
+    )).toBeVisible()
+    expect(screen.getByText('Regional Anatomical Measurements')).toBeVisible()
+    expect(screen.getByText(
+      'Quantitative measurements of individual brain regions.',
+    )).toBeVisible()
     expect(screen.getByText('Additional recorded characteristics')).toBeInTheDocument()
+  })
+
+  it('opens the research tab from a direct research-data link', async () => {
+    renderRecord('/animals/M1?view=research')
+
+    expect(await screen.findByRole('heading', { name: 'M1' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Research Data' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(screen.getByText('Associated research measurements')).toBeVisible()
   })
 })

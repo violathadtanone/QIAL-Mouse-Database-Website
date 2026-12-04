@@ -116,12 +116,20 @@ def _card(
     ]
     selected_ids = {str(item["image_id"]) for item in selected_records}
     selected_images = [image for image in related if image.image_id in selected_ids]
-    if selected_records and len(selected_images) < len(selected_records):
-        mri_status = "preview_metadata_unavailable"
-    elif selected_records:
-        mri_status = "selected_collection"
-    elif artifact_row and int(artifact_row.get("mri_acquisition_record_count") or 0) > 0:
-        mri_status = "outside_selected_collection"
+    usable_image_ids = {
+        str(item["image_id"])
+        for item in selected_records
+        if item.get("precomputed_recorded") is True
+        and item.get("cloud_metadata_checked") is True
+        and item.get("cloud_precomputed_available") is True
+    }
+    if any(image.image_id in usable_image_ids and image.precomputed for image in selected_images):
+        mri_status = "interactive_available"
+    elif selected_records or (
+        artifact_row
+        and int(artifact_row.get("mri_acquisition_record_count") or 0) > 0
+    ):
+        mri_status = "viewer_unavailable"
     else:
         mri_status = "not_recorded"
     return AnimalCard(

@@ -47,7 +47,17 @@ TABLE_RELATIONSHIPS = {
 
 
 def _manifest_path() -> Path:
-    return DEFAULT_DATA_DIR / "raw" / "extraction_manifest.json"
+    local_manifest = DEFAULT_DATA_DIR / "raw" / "extraction_manifest.json"
+    if local_manifest.is_file():
+        return local_manifest
+    return (
+        REPOSITORY_ROOT
+        / "frontend"
+        / "public"
+        / "data"
+        / "analysis"
+        / "analysis_manifest.json"
+    )
 
 
 @lru_cache(maxsize=1)
@@ -126,7 +136,7 @@ def artifact_path(name: str) -> Path:
         / "data"
         / "analysis"
         / "graph_data.json",
-        "pipeline_manifest": DEFAULT_DATA_DIR / "processed" / "pipeline_manifest.json",
+        "pipeline_manifest": _pipeline_manifest_path(),
     }
     if name not in allowed:
         raise ValueError(f"Artifact '{name}' is not an allowed research artifact.")
@@ -134,3 +144,17 @@ def artifact_path(name: str) -> Path:
     if not path.is_file():
         raise RuntimeError(f"Research artifact '{name}' is unavailable.")
     return path
+
+
+def _pipeline_manifest_path() -> Path:
+    local_manifest = DEFAULT_DATA_DIR / "processed" / "pipeline_manifest.json"
+    if local_manifest.is_file():
+        return local_manifest
+    return (
+        REPOSITORY_ROOT
+        / "frontend"
+        / "public"
+        / "data"
+        / "analysis"
+        / "analysis_manifest.json"
+    )

@@ -53,6 +53,25 @@ def test_discovery_uses_exact_category_filters_and_bounded_parameters() -> None:
     assert session.parameters["limit"] == 7
 
 
+def test_only_broad_discovery_prefers_validated_interactive_mri() -> None:
+    assert "cloud_metadata_checked: true" in DISCOVER_ANIMALS
+    assert "cloud_precomputed_available: true" in DISCOVER_ANIMALS
+    assert "precomputed_recorded: true" in DISCOVER_ANIMALS
+    assert (
+        "WHEN $animal_id IS NULL AND NOT $selected_mri_only"
+        in DISCOVER_ANIMALS
+    )
+    assert "ORDER BY CASE" in DISCOVER_ANIMALS
+
+
+def test_exact_animal_lookup_keeps_its_identifier_filter() -> None:
+    session = FakeSession()
+    discover_animals(session, animal_id="M1", limit=1)
+
+    assert session.parameters["animal_id"] == "M1"
+    assert session.parameters["limit"] == 1
+
+
 def test_broader_genotypes_are_explicit_and_never_merged_implicitly() -> None:
     session = FakeSession()
     discover_animals(

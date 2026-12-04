@@ -7,9 +7,11 @@ import {
   type KeyboardEvent,
 } from 'react'
 import { Link } from 'react-router-dom'
+import ReactMarkdown from 'react-markdown'
 import { ImagingCard } from '../components/ImagingCard'
 import { Icon } from '../components/Icon'
 import { selectedMRIRecords } from '../data/prototypeImaging'
+import { publicTableConfigs } from '../data/tableBrowser'
 import type {
   AssistantAnimalCard,
   AssistantMessage,
@@ -19,12 +21,39 @@ import type {
   ChatTurn,
 } from '../types/assistant'
 
-type ApiStatus = 'checking' | 'available' | 'unavailable' | 'not-configured'
+type ApiStatus =
+  | 'checking'
+  | 'available'
+  | 'providers-unconfigured'
+  | 'unavailable'
+  | 'not-configured'
 
-const configuredApiBase = import.meta.env.VITE_API_BASE_URL
-  ?.trim()
-  .replace(/\/+$/, '')
+const configuredApiBase = import.meta.env.VITE_API_BASE_URL?.trim().replace(
+  /\/+$/,
+  '',
+)
 const apiBase = configuredApiBase || (import.meta.env.DEV ? '/api' : null)
+
+function providersAreConfigured(payload: unknown): boolean {
+  if (
+    typeof payload !== 'object' ||
+    payload === null ||
+    !('providers' in payload)
+  ) {
+    return false
+  }
+  const providers = payload.providers
+  return (
+    typeof providers === 'object' &&
+    providers !== null &&
+    'openai_configured' in providers &&
+    providers.openai_configured === true &&
+    'neo4j_configured' in providers &&
+    providers.neo4j_configured === true &&
+    'supabase_publishable_key_configured' in providers &&
+    providers.supabase_publishable_key_configured === true
+  )
+}
 
 function isAssistantResponse(value: unknown): value is AssistantResponse {
   return (
@@ -46,29 +75,105 @@ function stringValue(value: unknown): string {
   return String(value)
 }
 
-function sourceKindLabel(kind: AssistantSource['kind']): string {
-  switch (kind) {
-    case 'neo4j':
-      return 'Relationship graph'
-    case 'supabase':
-      return 'Research database'
-    case 'analysis_artifact':
-      return 'Analysis artifact'
-    case 'document':
-      return 'Research documentation'
+function mriStatusLabel(status: AssistantAnimalCard['mri_status']): string {
+  switch (status) {
+    case 'interactive_available':
+      return 'MRI available'
+    case 'viewer_unavailable':
+      return 'MRI recorded — interactive viewer unavailable'
+    case 'not_recorded':
+      return 'No MRI recorded'
   }
 }
 
-function mriStatusLabel(status: AssistantAnimalCard['mri_status']): string {
-  switch (status) {
-    case 'selected_collection':
-      return 'MRI recorded in the selected prototype collection.'
-    case 'outside_selected_collection':
-      return 'MRI is recorded, but is outside the 46-record prototype collection.'
-    case 'preview_metadata_unavailable':
-      return 'MRI is recorded; preview metadata is unavailable.'
-    case 'not_recorded':
-      return 'No MRI record is recorded for this animal.'
+function safeMarkdownUrl(value: string): string {
+  const url = value.trim()
+  if (url.startsWith('/') && !url.startsWith('//') && !url.includes('\\')) {
+    return url
+  }
+  try {
+    const protocol = new URL(url).protocol
+    return ['http:', 'https:', 'mailto:'].includes(protocol) ? url : ''
+  } catch {
+    return ''
+  }
+}
+
+function publicTableRoute(table: string): string | null {
+  const spec = publicTableConfigs.find(
+    (entry) => entry.table === table && entry.available,
+  )
+  return spec
+    ? `/database?view=tables&table=${encodeURIComponent(spec.table)}`
+    : null
+}
+
+function sourcePresentation(
+  source: AssistantSource,
+  response: AssistantResponse,
+  hasAnimalCards: boolean,
+): { description: string; action?: { label: string; to: string } } {
+  switch (source.kind) {
+    case 'neo4j':
+      return {
+        description: 'Recorded animal and study relationships',
+        ...(!hasAnimalCards
+          ? { action: { label: 'View Research Data', to: '/database' } }
+          : {}),
+      }
+    case 'supabase': {
+      const table = source.source_id.startsWith('Supabase/')
+        ? source.source_id.slice('Supabase/'.length)
+        : ''
+      const spec = publicTableConfigs.find((entry) => entry.table === table)
+      const alreadyShown = (response.table_results ?? []).some(
+        (result) => result.table === table,
+      )
+      const route = publicTableRoute(table)
+      return {
+        description: spec ? `${spec.label} records` : 'Recorded research data',
+        ...(!alreadyShown && route
+          ? { action: { label: 'View Database Table', to: route } }
+          : {}),
+      }
+    }
+    case 'analysis_artifact':
+      if (source.source_id === 'query_workbench.json') {
+        return {
+          description: 'Reviewed, precomputed research queries',
+          action: {
+            label: 'View Research Data',
+            to: '/database?view=queries',
+          },
+        }
+      }
+      if (source.source_id === 'pca_results.json') {
+        return {
+          description: 'Exploratory principal component analysis',
+          action: { label: 'View Data Visualization', to: '/analysis' },
+        }
+      }
+      if (
+        source.source_id === 'analysis_summary.json' ||
+        source.source_id === 'graph_data.json'
+      ) {
+        return {
+          description: 'Published research summary and data visualization',
+          action: { label: 'View Data Visualization', to: '/analysis' },
+        }
+      }
+      return { description: 'Published dataset coverage and limitations' }
+    case 'document':
+      if (source.source_id === 'verified-schema-catalog') {
+        return {
+          description: 'Verified database table guide',
+          action: {
+            label: 'View Database Table',
+            to: '/database?view=tables',
+          },
+        }
+      }
+      return { description: source.label }
   }
 }
 
@@ -99,12 +204,22 @@ function AssistantAnimalResult({ animal }: { animal: AssistantAnimalCard }) {
           <span className="assistant-result-kind">Animal record</span>
           <h3>{animal.animal_id}</h3>
         </div>
-        <Link
-          className="assistant-record-link"
-          to={`/animals/${encodeURIComponent(animal.animal_id)}`}
-        >
-          View Animal Record <span aria-hidden="true">→</span>
-        </Link>
+        <div className="assistant-record-links">
+          <Link
+            className="assistant-record-link"
+            to={`/animals/${encodeURIComponent(animal.animal_id)}`}
+          >
+            View Animal Record <span aria-hidden="true">→</span>
+          </Link>
+          {measurements.length > 0 && (
+            <Link
+              className="assistant-record-link"
+              to={`/animals/${encodeURIComponent(animal.animal_id)}?view=research`}
+            >
+              View Research Data <span aria-hidden="true">→</span>
+            </Link>
+          )}
+        </div>
       </header>
       <dl className="assistant-animal-characteristics">
         {[
@@ -133,11 +248,9 @@ function AssistantAnimalResult({ animal }: { animal: AssistantAnimalCard }) {
           </ul>
         </details>
       )}
-      <p className="assistant-mri-status">
+      <p className="assistant-mri-status" data-mri-status={animal.mri_status}>
         <Icon name="layers" width="15" height="15" />
-        {selectedImages.length > 0
-          ? `${selectedImages.length.toLocaleString('en-US')} MRI ${selectedImages.length === 1 ? 'scan is' : 'scans are'} in the selected prototype collection.`
-          : mriStatusLabel(animal.mri_status)}
+        {mriStatusLabel(animal.mri_status)}
       </p>
       {selectedImages.length > 0 && (
         <div className="assistant-mri-results">
@@ -146,25 +259,34 @@ function AssistantAnimalResult({ animal }: { animal: AssistantAnimalCard }) {
               key={image.image_id}
               image={image}
               images={imageCandidates}
+              recordLinkLabel="View Imaging Record"
+              linkedTitle={false}
+              linkedAnimal={false}
             />
           ))}
         </div>
       )}
-      <details className="assistant-source-detail">
-        <summary>Animal record source</summary>
-        <code>{animal.source_id}</code>
-      </details>
     </article>
   )
 }
 
 function AssistantTableResult({ result }: { result: AssistantTableResult }) {
+  const tableSpec = publicTableConfigs.find(
+    (entry) => entry.table === result.table,
+  )
+  const tableTitle = tableSpec?.label ?? result.table
+  const route = publicTableRoute(result.table)
   return (
     <section className="assistant-table-result">
       <header>
-        <h3>{result.table}</h3>
+        <h3>{tableTitle}</h3>
         {result.row_count !== null && result.row_count !== undefined && (
           <span>{result.row_count.toLocaleString('en-US')} rows</span>
+        )}
+        {route && (
+          <Link className="assistant-record-link" to={route}>
+            View Database Table <span aria-hidden="true">→</span>
+          </Link>
         )}
       </header>
       {result.note && <p>{result.note}</p>}
@@ -172,7 +294,7 @@ function AssistantTableResult({ result }: { result: AssistantTableResult }) {
         className="assistant-table-scroll"
         role="region"
         tabIndex={0}
-        aria-label={`${result.table} research results table`}
+        aria-label={`${tableTitle} research results table`}
       >
         <table>
           <thead>
@@ -248,15 +370,29 @@ function AssistantResponseDetails({
       {(response.sources ?? []).length > 0 && (
         <details className="assistant-source-detail">
           <summary>
-            Sources and provenance ({response.sources?.length ?? 0})
+            Research references ({response.sources?.length ?? 0})
           </summary>
           <ul>
-            {response.sources?.map((source, index) => (
-              <li key={`${source.source_id}-${index}`}>
-                <strong>{sourceKindLabel(source.kind)}:</strong> {source.label}
-                <code>{source.source_id}</code>
-              </li>
-            ))}
+            {response.sources?.map((source, index) => {
+              const presentation = sourcePresentation(
+                source,
+                response,
+                (response.animal_cards ?? []).length > 0,
+              )
+              return (
+                <li key={`${source.kind}-${index}`}>
+                  <strong>{presentation.description}</strong>
+                  {presentation.action && (
+                    <>
+                      {' '}
+                      <Link to={presentation.action.to}>
+                        {presentation.action.label} →
+                      </Link>
+                    </>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         </details>
       )}
@@ -274,6 +410,8 @@ export function Assistant({
   const [apiStatus, setApiStatus] = useState<ApiStatus>(
     apiBase ? 'checking' : 'not-configured',
   )
+  const [accessRequired, setAccessRequired] = useState(false)
+  const [accessCode, setAccessCode] = useState('')
   const [messages, setMessages] = useState<AssistantMessage[]>([])
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
@@ -294,7 +432,20 @@ export function Assistant({
         const response = await fetch(`${apiBase}/health`, {
           signal: controller.signal,
         })
-        setApiStatus(response.ok ? 'available' : 'unavailable')
+        const payload: unknown = response.ok ? await response.json() : null
+        setAccessRequired(
+          typeof payload === 'object' &&
+            payload !== null &&
+            'assistant_access_required' in payload &&
+            payload.assistant_access_required === true,
+        )
+        setApiStatus(
+          !response.ok
+            ? 'unavailable'
+            : providersAreConfigured(payload)
+              ? 'available'
+              : 'providers-unconfigured',
+        )
       } catch {
         if (!controller.signal.aborted) setApiStatus('unavailable')
       }
@@ -332,7 +483,14 @@ export function Assistant({
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const message = draft.trim()
-    if (!apiBase || !message || pending) return
+    if (
+      !apiBase ||
+      !message ||
+      pending ||
+      (accessRequired && !accessCode.trim())
+    ) {
+      return
+    }
 
     const requestVersion = ++requestVersionRef.current
     const controller = new AbortController()
@@ -352,7 +510,12 @@ export function Assistant({
     try {
       const response = await fetch(`${apiBase}/research/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(accessCode.trim()
+            ? { Authorization: `Bearer ${accessCode.trim()}` }
+            : {}),
+        },
         body: JSON.stringify({
           message,
           conversation_id: conversationId,
@@ -434,7 +597,9 @@ export function Assistant({
 
   const apiStatusText = {
     checking: 'Checking research API',
-    available: 'Research API available',
+    available: 'Research API and providers configured',
+    'providers-unconfigured':
+      'Research API available; provider configuration incomplete',
     unavailable: 'Research API unavailable',
     'not-configured': 'Hosted AI not enabled',
   }[apiStatus]
@@ -516,10 +681,31 @@ export function Assistant({
                 discovery will be enabled in the full deployment.
               </p>
             )}
+            {accessRequired && (
+              <p className="assistant-access-notice">
+                Enter the temporary access code shared by the QIAL team to
+                submit a research question.
+              </p>
+            )}
             <ul>
-              <li>Find APOE ε4 mice with a high-fat diet and selected MRI.</li>
-              <li>Which animals have both behavior and anatomy records?</li>
-              <li>What genes differ between APOE44 and APOE33?</li>
+              {[
+                'Find APOE ε4 mice with a high-fat diet and available MRI.',
+                'Which animals have both behavior and anatomy records?',
+                'What genes differ between APOE44 and APOE33?',
+              ].map((question) => (
+                <li key={question}>
+                  <button
+                    className="assistant-suggestion"
+                    type="button"
+                    onClick={() => {
+                      setDraft(question)
+                      inputRef.current?.focus()
+                    }}
+                  >
+                    {question}
+                  </button>
+                </li>
+              ))}
             </ul>
             <p className="assistant-scientific-note">
               Answers use available records; missing data are not inferred.
@@ -534,7 +720,23 @@ export function Assistant({
                 message.role === 'user' ? 'Your message' : 'Assistant response'
               }
             >
-              <p className="assistant-message-text">{message.content}</p>
+              {message.role === 'assistant' && !message.isError ? (
+                <div className="assistant-message-text is-markdown">
+                  <ReactMarkdown
+                    skipHtml
+                    urlTransform={safeMarkdownUrl}
+                    components={{
+                      a: ({ href, children }) =>
+                        href ? <a href={href}>{children}</a> : <span>{children}</span>,
+                      img: () => null,
+                    }}
+                  >
+                    {message.content}
+                  </ReactMarkdown>
+                </div>
+              ) : (
+                <p className="assistant-message-text">{message.content}</p>
+              )}
               {message.response && (
                 <AssistantResponseDetails response={message.response} />
               )}
@@ -577,12 +779,29 @@ export function Assistant({
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={onInputKeyDown}
         />
+        {accessRequired && (
+          <label className="assistant-access-code">
+            <span>Research access code</span>
+            <input
+              type="password"
+              autoComplete="off"
+              value={accessCode}
+              onChange={(event) => setAccessCode(event.target.value)}
+              placeholder="Enter the code shared by the QIAL team"
+            />
+          </label>
+        )}
         <div className="assistant-composer-footer">
           <span>Enter to send · Shift+Enter for a new line</span>
           <button
             type="submit"
             className="assistant-send-button"
-            disabled={!apiBase || !draft.trim() || pending}
+            disabled={
+              !apiBase ||
+              !draft.trim() ||
+              pending ||
+              (accessRequired && !accessCode.trim())
+            }
           >
             Send <Icon name="arrow" width="16" height="16" />
           </button>

@@ -66,7 +66,7 @@ export function SiteLayout() {
         : path.startsWith('/database')
           ? 'Database'
           : path === '/analysis'
-            ? 'Data Visualisation'
+            ? 'Data Visualization'
             : path.startsWith('/animals/')
               ? 'Animal record'
               : path.startsWith('/imaging/')
@@ -111,7 +111,7 @@ export function SiteLayout() {
             </NavLink>
             <NavLink to="/database">Database</NavLink>
             <NavLink to="/imaging">MRI Imaging</NavLink>
-            <NavLink to="/analysis">Data Visualisation</NavLink>
+            <NavLink to="/analysis">Data Visualization</NavLink>
             <button
               ref={assistantButton}
               type="button"
@@ -140,7 +140,7 @@ export function SiteLayout() {
       <footer className="site-footer">
         <div className="container footer-bottom">
           <span>Public read-only research access</span>
-          <span>QIAL-DB · Independent proof of concept</span>
+          <span>QIAL-DB · Research Database Prototype</span>
         </div>
       </footer>
       <Assistant open={assistantOpen} onClose={closeAssistant} />

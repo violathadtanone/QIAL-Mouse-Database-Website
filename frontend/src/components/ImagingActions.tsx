@@ -6,7 +6,7 @@ import { cloudJson, MissingCloudObject, originalFilename, originalFileUrl, Unusa
 import { isDerivedSegmentationRecord } from '../data/prototypeImaging'
 import { prepareNeuroglancer } from '../utils/neuroglancerState'
 
-export function ImagingActions({ image, images, details = true }: { image: ImageRecord; images: ImageRecord[]; details?: boolean }) {
+export function ImagingActions({ image, images, details = true, detailsLabel = 'View Record' }: { image: ImageRecord; images: ImageRecord[]; details?: boolean; detailsLabel?: string }) {
   const metadata = useViewerMetadata(image)
   const isSegmentation = isDerivedSegmentationRecord(image)
   const [busy,setBusy] = useState(false), [notice,setNotice] = useState(''), [overlay,setOverlay] = useState(true)
@@ -62,7 +62,7 @@ export function ImagingActions({ image, images, details = true }: { image: Image
     <div className="scan-actions-row">
       <button className="button button-primary" disabled={!metadata.data || busy} onClick={() => void openViewer()}>{busy ? 'Preparing viewer…' : 'Open in Neuroglancer'}</button>
       {fileUrl && original.isSuccess ? <a className="button button-outline" href={fileUrl} download={filename}>{image.file_type.startsWith('nii') ? 'Download NIfTI' : 'Download Original'}</a> : <span className="small-copy" role="status">{originalMessage}</span>}
-      {details && <Link className="text-link" to={`/imaging/${encodeURIComponent(image.image_id)}`}>View Record</Link>}
+      {details && <Link className="text-link" to={`/imaging/${encodeURIComponent(image.image_id)}`}>{detailsLabel}</Link>}
     </div>
     {notice && <p className="action-notice" role="status">{notice}</p>}
     {prepared && <a className="text-link" href={prepared} target="_blank" rel="noreferrer">Open prepared Neuroglancer viewer →</a>}

@@ -20,10 +20,9 @@ export interface AssistantAnimalCard {
   studies?: AssistantStudy[]
   measurement_counts?: Record<string, number>
   mri_status:
-    | 'selected_collection'
-    | 'outside_selected_collection'
+    | 'interactive_available'
+    | 'viewer_unavailable'
     | 'not_recorded'
-    | 'preview_metadata_unavailable'
   selected_mri?: ImageRecord[]
   related_images?: ImageRecord[]
   source_id: string

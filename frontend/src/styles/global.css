@@ -3378,11 +3378,24 @@ select:focus-visible {
   border-radius: var(--radius-md);
   background: var(--white);
 }
-.measurement-section > summary {
+.animal-measurements .measurement-section > summary {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
   padding: 14px 16px;
   color: var(--deep-indigo);
   font-weight: 650;
   cursor: pointer;
+}
+.animal-measurements .measurement-section > summary small {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+.animal-measurements .measurement-section > summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
 }
 .measurement-section[open] > :not(summary) {
   margin-inline: 16px;
@@ -4264,9 +4277,22 @@ select:focus-visible {
 }
 .home-contact-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(190px, 0.85fr) repeat(2, minmax(0, 1.3fr));
+  align-items: stretch;
   gap: 20px;
   padding-block: 26px;
+}
+.home-contact-artwork {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+}
+.home-contact-artwork img {
+  width: min(240px, 100%);
+  height: auto;
+  object-fit: contain;
 }
 .home-contact-grid article {
   min-width: 0;
@@ -4274,7 +4300,7 @@ select:focus-visible {
   border-left: 3px solid var(--cyan);
   background: var(--white);
 }
-.home-contact-grid article:nth-child(2) {
+.home-contact-grid article:nth-child(3) {
   border-left-color: var(--green);
 }
 .home-contact-grid .eyebrow {
@@ -4328,7 +4354,7 @@ select:focus-visible {
 .pca-exploration-layout {
   display: grid;
   grid-template-columns: minmax(0, 2.15fr) minmax(220px, 1fr);
-  align-items: start;
+  align-items: center;
   gap: 18px;
 }
 .pca-chart-column {
@@ -4371,9 +4397,13 @@ select:focus-visible {
 }
 .pca-interpretation {
   min-width: 0;
-  padding: 15px;
-  border-left: 3px solid var(--cyan);
-  background: var(--soft-white);
+  padding: 0 4px;
+}
+.pca-explanation {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
 }
 .pca-interpretation section + section {
   margin-top: 13px;
@@ -4783,6 +4813,35 @@ select:focus-visible {
   line-height: 1.65;
   white-space: pre-wrap;
 }
+.assistant-message-text.is-markdown {
+  white-space: normal;
+}
+.assistant-message-text.is-markdown > :first-child {
+  margin-top: 0;
+}
+.assistant-message-text.is-markdown > :last-child {
+  margin-bottom: 0;
+}
+.assistant-message-text.is-markdown p,
+.assistant-message-text.is-markdown ul,
+.assistant-message-text.is-markdown ol {
+  margin: 0 0 9px;
+}
+.assistant-message-text.is-markdown ul,
+.assistant-message-text.is-markdown ol {
+  padding-left: 20px;
+}
+.assistant-message-text.is-markdown li + li {
+  margin-top: 3px;
+}
+.assistant-message-text.is-markdown a {
+  color: var(--cyan);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.assistant-message-text.is-markdown strong {
+  color: var(--soft-white);
+}
 .assistant-response-details {
   display: grid;
   min-width: 0;
@@ -4821,6 +4880,12 @@ select:focus-visible {
   font-size: 10px;
   line-height: 1.5;
   text-align: right;
+}
+.assistant-record-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px 10px;
 }
 .assistant-animal-characteristics {
   display: grid;
@@ -4874,6 +4939,12 @@ select:focus-visible {
 }
 .assistant-mri-status svg {
   flex: 0 0 auto;
+}
+.assistant-mri-status[data-mri-status='viewer_unavailable'] {
+  color: var(--yellow);
+}
+.assistant-mri-status[data-mri-status='not_recorded'] {
+  color: var(--lavender);
 }
 .assistant-mri-results {
   display: grid;
@@ -4949,6 +5020,7 @@ select:focus-visible {
 }
 .assistant-table-result > header {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
@@ -4956,6 +5028,14 @@ select:focus-visible {
 .assistant-table-result > header span,
 .assistant-table-result > p {
   color: var(--lavender);
+}
+.assistant-table-result > header .assistant-record-link {
+  flex: 0 0 auto;
+}
+.assistant-source-detail a {
+  color: var(--cyan);
+  text-decoration: underline;
+  text-underline-offset: 2px;
   font-size: 10px;
 }
 .assistant-table-result > p {
@@ -5192,6 +5272,430 @@ select:focus-visible {
 .assistant-send-button:hover:not(:disabled) {
   background: var(--cyan);
   color: var(--white);
+}
+
+.results-toolbar {
+  flex-wrap: nowrap;
+}
+.toolbar-actions {
+  flex-wrap: nowrap;
+}
+.toolbar-actions > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.results-toolbar .button-outline {
+  min-height: 42px;
+  border-color: var(--line-strong);
+  background: var(--white);
+  color: var(--deep-indigo);
+  white-space: nowrap;
+}
+.results-toolbar .button-outline:hover:not(:disabled) {
+  border-color: var(--cyan);
+  background: #eafaff;
+  color: var(--deep-indigo);
+}
+.results-toolbar .button-outline:disabled {
+  border-color: var(--line);
+  background: #f0eff5;
+  color: #5d6379;
+  opacity: 1;
+}
+.database-page .results-toolbar .button-outline {
+  border-color: var(--line-strong);
+  background: var(--white);
+  color: var(--deep-indigo);
+}
+.database-page .results-toolbar .button-outline:hover:not(:disabled) {
+  border-color: var(--cyan);
+  background: #eafaff;
+  color: var(--deep-indigo);
+}
+.database-page .results-toolbar .button-outline:disabled {
+  border-color: var(--line);
+  background: #f0eff5;
+  color: #5d6379;
+  opacity: 1;
+}
+.result-pagination .button-outline {
+  border-color: var(--line-strong);
+  background: var(--white);
+  color: var(--deep-indigo);
+}
+.result-pagination .button-outline:disabled {
+  border-color: #d3d7e2;
+  background: #f0f1f6;
+  color: #596178;
+  opacity: 1;
+}
+.database-page .result-pagination .button-outline,
+.animal-research-data .result-pagination .button-outline {
+  border-color: var(--line-strong);
+  background: var(--white);
+  color: var(--deep-indigo);
+}
+.database-page .result-pagination .button-outline:hover:not(:disabled),
+.animal-research-data .result-pagination .button-outline:hover:not(:disabled) {
+  border-color: var(--cyan);
+  background: #eafaff;
+  color: var(--deep-indigo);
+}
+.database-page .result-pagination .button-outline:disabled,
+.animal-research-data .result-pagination .button-outline:disabled {
+  border-color: #d3d7e2;
+  background: #f0f1f6;
+  color: #596178;
+  opacity: 1;
+}
+.imaging-page .result-pagination .button-outline {
+  border-color: rgb(244 243 252 / 42%);
+  background: rgb(255 255 255 / 7%);
+  color: var(--soft-white);
+}
+.imaging-page .result-pagination .button-outline:disabled {
+  border-color: rgb(244 243 252 / 28%);
+  background: rgb(255 255 255 / 4%);
+  color: rgb(244 243 252 / 74%);
+  opacity: 1;
+}
+.result-pagination .button-outline:hover:not(:disabled) {
+  border-color: var(--cyan);
+  background: #eafaff;
+  color: var(--deep-indigo);
+}
+
+.home-imaging-feature .preview-explanation {
+  max-width: 620px;
+}
+.home-imaging-feature .preview-record-link {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  margin-top: 7px;
+  color: var(--cyan);
+  font-size: 11px;
+  font-weight: 650;
+  text-underline-offset: 3px;
+}
+.home-imaging-feature .preview-record-link:hover {
+  text-decoration: underline;
+}
+
+.assistant-panel {
+  border-color: #d9dbea;
+  background: var(--white);
+  box-shadow: 0 18px 64px rgb(16 20 49 / 24%);
+  color: var(--ink);
+}
+.assistant-panel-header {
+  border-bottom-color: #e1e2ee;
+  background: #f2f1fb;
+}
+.assistant-panel-title h2,
+.assistant-result-heading h3,
+.assistant-table-result h3 {
+  color: var(--deep-indigo);
+}
+.assistant-panel-mark {
+  border-color: #b7eaf6;
+  background: #e7f9fd;
+  color: var(--indigo);
+}
+.assistant-api-status {
+  color: #5d6379;
+}
+.assistant-api-status.is-available {
+  color: #176f59;
+}
+.assistant-api-status.is-available i {
+  background-color: #176f59;
+}
+.assistant-api-status.is-unavailable {
+  color: #a3214b;
+}
+.assistant-api-status.is-unavailable i {
+  background-color: #a3214b;
+}
+.assistant-api-status.is-not-configured {
+  color: #5d6379;
+}
+.assistant-panel-action,
+.assistant-panel-close {
+  border-color: #c9cddd;
+  background: var(--white);
+  color: var(--deep-indigo);
+}
+.assistant-panel-action:hover,
+.assistant-panel-close:hover {
+  border-color: var(--cyan);
+  background: #eafaff;
+  color: var(--deep-indigo);
+}
+.assistant-panel button:focus-visible,
+.assistant-panel a:focus-visible,
+.assistant-panel summary:focus-visible,
+.assistant-panel textarea:focus-visible,
+.assistant-panel input:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}
+.assistant-conversation {
+  background: #fff;
+}
+.assistant-welcome > .eyebrow,
+.assistant-result-kind {
+  color: var(--indigo);
+}
+.assistant-welcome h3 {
+  color: var(--deep-indigo);
+}
+.assistant-welcome p,
+.assistant-welcome li {
+  color: #454b63;
+}
+.assistant-welcome ul {
+  padding-left: 0;
+  list-style: none;
+}
+.assistant-welcome li {
+  padding: 8px 10px;
+  border: 1px solid #e1e3ef;
+  border-radius: 6px;
+  background: #f7f8fd;
+}
+.assistant-welcome .assistant-suggestion {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.assistant-welcome .assistant-suggestion:focus-visible {
+  outline: 2px solid var(--indigo);
+  outline-offset: 3px;
+}
+.assistant-welcome li::before {
+  margin-right: 7px;
+  color: var(--indigo);
+  content: '>';
+}
+.assistant-welcome .assistant-scientific-note {
+  border-top-color: #e1e3ef;
+  color: #176f59;
+}
+.assistant-welcome .assistant-hosted-notice,
+.assistant-access-notice {
+  padding: 10px 12px;
+  border-left: 3px solid var(--cyan);
+  border-radius: 0 5px 5px 0;
+  background: #eefaff;
+  color: #34425b;
+}
+.assistant-message {
+  border-color: #e0e2ec;
+  background: #fff;
+}
+.assistant-message.is-user {
+  border-color: #b9eaf4;
+  background: #edfaff;
+}
+.assistant-message.is-assistant.has-error {
+  border-left-color: #a3214b;
+  background: #fff7f9;
+}
+.assistant-message-text {
+  color: #252b40;
+}
+.assistant-animal-result,
+.assistant-table-result {
+  border-color: #dfe2ed;
+  background: #f8f8fc;
+}
+.assistant-record-link {
+  color: var(--indigo);
+  font-weight: 650;
+}
+.assistant-animal-characteristics dt,
+.assistant-measurement-details,
+.assistant-source-detail,
+.assistant-table-result > header span,
+.assistant-table-result > p {
+  color: #5a6077;
+}
+.assistant-animal-characteristics dd,
+.assistant-source-detail code {
+  color: #252b40;
+}
+.assistant-measurement-details summary,
+.assistant-source-detail summary {
+  color: var(--indigo);
+}
+.assistant-mri-status {
+  color: #176f59;
+}
+.assistant-panel .imaging-card {
+  border-color: #dfe2ed;
+  background: var(--white);
+}
+.assistant-panel .imaging-card-body h2,
+.assistant-panel .imaging-card-body h2 a {
+  color: var(--deep-indigo);
+}
+.assistant-panel .scan-animal,
+.assistant-panel .source-details {
+  color: #5a6077;
+}
+.assistant-panel .source-details summary {
+  color: var(--indigo);
+}
+.assistant-panel .source-details dd {
+  color: #252b40;
+}
+.assistant-panel .imaging-card .view-controls button {
+  border-color: #c9cddd;
+  background: var(--white);
+  color: var(--deep-indigo);
+}
+.assistant-panel .imaging-card .view-controls button[aria-pressed='true'] {
+  border-color: var(--indigo);
+  background: var(--indigo);
+  color: var(--white);
+}
+.assistant-panel .availability,
+.assistant-panel .overlay-choice,
+.assistant-panel .imaging-actions .small-copy,
+.assistant-panel .action-notice {
+  color: #5a6077;
+}
+.assistant-panel .availability-ready {
+  color: #176f59;
+}
+.assistant-panel .overlay-choice {
+  border-color: #dfe2ed;
+  background: #fff;
+}
+.assistant-panel .scan-actions-row .button-outline {
+  border-color: #c9cddd;
+  background: var(--white);
+  color: var(--deep-indigo);
+}
+.assistant-panel .scan-actions-row .button-outline:hover:not(:disabled) {
+  border-color: var(--cyan);
+  background: #eafaff;
+  color: var(--deep-indigo);
+}
+.assistant-panel .scan-actions-row .button-primary,
+.assistant-panel .scan-actions-row .button-primary:hover:not(:disabled) {
+  border-color: var(--cyan);
+  background: var(--cyan);
+  color: var(--white);
+}
+.assistant-table-scroll {
+  border-color: #d7dbe7;
+}
+.assistant-table-scroll table,
+.assistant-table-scroll td {
+  background: var(--white);
+  color: #252b40;
+}
+.assistant-table-scroll th {
+  background: var(--deep-indigo);
+  color: var(--white);
+}
+.assistant-table-limitation {
+  color: #6b5200 !important;
+}
+.assistant-warning {
+  border-left-color: #b38300;
+  background: #fff8df;
+  color: #5f4900;
+}
+.assistant-pending {
+  color: #5a6077;
+}
+.assistant-request-error {
+  color: #a3214b;
+}
+.assistant-composer {
+  border-top-color: #e1e2ee;
+  background: #f6f7fb;
+}
+.assistant-composer textarea,
+.assistant-access-code input {
+  border-color: #c9cddd;
+  background: var(--white);
+  color: #252b40;
+}
+.assistant-composer textarea::placeholder,
+.assistant-access-code input::placeholder {
+  color: #656b80;
+  opacity: 1;
+}
+.assistant-composer textarea:disabled {
+  border-color: #d3d7e2;
+  background: #f0f1f6;
+  color: #596178;
+  opacity: 1;
+}
+.assistant-access-code {
+  display: grid;
+  gap: 5px;
+  color: #454b63;
+  font-size: 10px;
+  font-weight: 650;
+}
+.assistant-access-code input {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid #c9cddd;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: 12px;
+}
+.assistant-access-notice {
+  margin-top: 12px;
+  font-size: 11px;
+  line-height: 1.55;
+}
+.assistant-composer-footer > span {
+  color: #5a6077;
+}
+.assistant-send-button:disabled {
+  border: 1px solid #d2d6e0;
+  background: #e6e8ef;
+  color: #5c647a;
+  opacity: 1;
+}
+
+@media (max-width: 850px) {
+  .results-toolbar {
+    flex-wrap: wrap;
+  }
+  .toolbar-actions {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 600px) {
+  .toolbar-actions > label {
+    flex: 1 1 210px;
+  }
+  .toolbar-actions select,
+  .results-toolbar .button-outline {
+    width: 100%;
+  }
+  .home-contact-artwork {
+    padding: 4px;
+  }
+  .home-contact-artwork img {
+    width: min(180px, 100%);
+  }
 }
 .home-explore-actions .button-primary:active,
 .navigation > .assistant-nav:active,

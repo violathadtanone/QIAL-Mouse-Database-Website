@@ -10,9 +10,11 @@ import { ImageSourceDetails } from './DatasetFigure'
 export function ScanPreview({
   large = false,
   variant = 'featured',
+  showSourceDetails = true,
 }: {
   large?: boolean
   variant?: 'hero' | 'featured'
+  showSourceDetails?: boolean
 }) {
   const featured = useFeaturedScan(variant === 'featured')
   const showcase = useShowcaseImages(variant === 'hero')
@@ -64,10 +66,12 @@ export function ScanPreview({
             src={previewSource}
             alt={
               showOverlay && overlayPreview
-                ? 'Neuroglancer visualization of QIAL FA volume N58361_fa with its compatible segmentation layer, animal 200302_7'
+                ? `Segmentation label overlay on a fractional anisotropy MRI preview for mouse ${scan?.animal_id ?? 'with unavailable identifier'}; not diagnostic`
                 : scan
-                ? `Slice View ${direction + 1} of ${scan.label} ${scan.image_type}, mouse ${scan.animal_id ?? 'unlinked'}, source ${scan.img_source}`
-                : 'Research MRI preview unavailable'
+                  ? variant === 'hero'
+                    ? `MRI slice preview for mouse ${scan.animal_id ?? 'with unavailable identifier'}`
+                    : `Slice View ${direction + 1} of ${scan.label} ${scan.image_type}, mouse ${scan.animal_id ?? 'unlinked'}, source ${scan.img_source}`
+                  : 'Research MRI preview unavailable'
             }
             priority={!large}
           />
@@ -86,8 +90,14 @@ export function ScanPreview({
         <div>
           {scan ? (
             <>
-              <strong>{scan.img_source}</strong>
-              <span>Mouse {scan.animal_id ?? 'not linked'}</span>
+              <strong>
+                {variant === 'hero'
+                  ? `Mouse ${scan.animal_id ?? 'identifier unavailable'}`
+                  : scan.img_source}
+              </strong>
+              {variant !== 'hero' && (
+                <span>Mouse {scan.animal_id ?? 'not linked'}</span>
+              )}
             </>
           ) : (
             <span>
@@ -102,7 +112,9 @@ export function ScanPreview({
         <div
           className="view-controls"
           role="group"
-          aria-label={variant === 'hero' ? 'QIAL preview views' : 'Slice previews'}
+          aria-label={
+            variant === 'hero' ? 'QIAL preview views' : 'Slice previews'
+          }
           aria-describedby={explanationId}
         >
           {variant === 'hero' && overlayPreview && (
@@ -136,22 +148,22 @@ export function ScanPreview({
       </div>
       <p className="preview-explanation" id={explanationId}>
         {showOverlay && overlayPreview
-          ? 'Colors show the compatible segmentation label layer over the recorded FA volume; they are not diagnostic.'
+          ? 'Segmentation labels overlay the recorded fractional anisotropy (FA) image; this view is not diagnostic.'
           : 'Different directional slices of the same imaging volume.'}
       </p>
-      {scan && (
+      {scan && showSourceDetails && (
         <ImageSourceDetails
           image={scan}
           preview={
             showOverlay && overlayPreview
               ? 'Verified Neuroglancer screenshot: FA with compatible segmentation'
-              : thumbnails[direction] ?? null
+              : (thumbnails[direction] ?? null)
           }
         />
       )}
       {variant === 'hero' && (
         <Link className="preview-record-link" to="/imaging?q=N58361_fa">
-          View source imaging record
+          View imaging record
         </Link>
       )}
       <span className="sr-only" role="status">

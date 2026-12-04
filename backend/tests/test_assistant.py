@@ -14,6 +14,7 @@ from backend.app.schemas import ChatRequest
 from backend.app.services import agent as agent_module
 from backend.app.services.agent import ResearchAssistant
 from backend.app.tools.artifacts import count_matching_animals, get_analysis_artifact
+from backend.app.tools.graph import _card
 from backend.app.tools.relational import RelationalRepository
 
 
@@ -50,6 +51,60 @@ def test_artifact_count_uses_recorded_animal_rows_and_pca_artifact() -> None:
     assert pca["explainedVarianceRatio"] == pytest.approx(
         [0.3988, 0.1303], abs=0.0001
     )
+
+
+def test_animal_cards_distinguish_interactive_mri_from_recorded_unavailable_mri() -> None:
+    record = {
+        "image_id": "mri-1",
+        "precomputed_recorded": True,
+        "cloud_metadata_checked": True,
+        "cloud_precomputed_available": True,
+    }
+    image = {
+        "image_id": "mri-1",
+        "animal_id": "M1",
+        "img_source": "A21090607_T1",
+        "image_type": "MRI",
+        "label": "T1",
+        "vivo_status": "Ex Vivo",
+        "file_type": "nii.gz",
+        "precomputed": True,
+    }
+    graph_record = {
+        "animal": {"animal_id": "M1"},
+        "selected_mri": [record],
+    }
+
+    available = _card(graph_record, None, {"mri-1": image})
+    assert available.mri_status == "interactive_available"
+    assert [item.image_id for item in available.selected_mri] == ["mri-1"]
+
+    unavailable = _card(
+        {
+            **graph_record,
+            "selected_mri": [
+                {**record, "cloud_precomputed_available": False}
+            ],
+        },
+        None,
+        {"mri-1": image},
+    )
+    assert unavailable.mri_status == "viewer_unavailable"
+    assert [item.image_id for item in unavailable.selected_mri] == ["mri-1"]
+
+    outside_collection = _card(
+        {"animal": {"animal_id": "M1"}, "selected_mri": []},
+        {"mri_acquisition_record_count": 1},
+        {},
+    )
+    assert outside_collection.mri_status == "viewer_unavailable"
+
+    no_mri = _card(
+        {"animal": {"animal_id": "M1"}, "selected_mri": []},
+        {"mri_acquisition_record_count": 0},
+        {},
+    )
+    assert no_mri.mri_status == "not_recorded"
 
 
 def test_relational_reads_are_filtered_bounded_and_do_not_query_empty_tables() -> None:
@@ -161,7 +216,7 @@ def test_agent_uses_allowlisted_tool_calls_and_returns_structured_cards(
                     "lifestyle": "Sedentary",
                     "studies": [{"study_id": "s1", "study_name": "Alzheimers"}],
                     "measurement_counts": {"mwm_observations": 21},
-                    "mri_status": "selected_collection",
+                    "mri_status": "interactive_available",
                     "selected_mri": [image],
                     "related_images": [image],
                     "source_id": "Animal/210906_10",

@@ -21,6 +21,23 @@ class AppSettings:
     supabase_publishable_key: str = field(
         default_factory=lambda: os.environ.get("VITE_SUPABASE_PUBLISHABLE_KEY", "")
     )
+    assistant_access_token: str = field(
+        default_factory=lambda: os.environ.get("QIAL_ASSISTANT_ACCESS_TOKEN", "")
+    )
+    require_assistant_access: bool = field(
+        default_factory=lambda: os.environ.get(
+            "QIAL_REQUIRE_ASSISTANT_ACCESS", "false"
+        ).strip().lower()
+        in {"1", "true", "yes"}
+    )
+    chat_requests_per_minute: int = field(
+        default_factory=lambda: int(os.environ.get("QIAL_CHAT_REQUESTS_PER_MINUTE", "5"))
+    )
+    daily_chat_request_limit: int = field(
+        default_factory=lambda: int(
+            os.environ.get("QIAL_DAILY_CHAT_REQUEST_LIMIT", "20")
+        )
+    )
     allowed_origins: tuple[str, ...] = field(
         default_factory=lambda: tuple(
             origin.strip()

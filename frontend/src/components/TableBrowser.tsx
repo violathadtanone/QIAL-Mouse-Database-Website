@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { downloadCsv } from '../utils/csvExport'
 import { DataError, Skeleton } from './DataStates'
 import { getPublicTableConfig, publicTableConfigs, usePublicTablePage } from '../data/tableBrowser'
@@ -8,12 +9,25 @@ import { ResultPagination } from './ResultPagination'
 const PAGE_SIZE = 25
 
 export function TableBrowser() {
-  const [table, setTable] = useState('Animal')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const requestedTable = searchParams.get('table')
+  const table =
+    publicTableConfigs.find(entry => entry.table === requestedTable)?.table ??
+    'Animal'
   const [page, setPage] = useState(1)
   const [query, setQuery] = useState('')
   const spec = getPublicTableConfig(table)
   const result = usePublicTablePage(table, page, PAGE_SIZE, query)
-  function changeTable(next: string) { setTable(next); setPage(1); setQuery('') }
+  function changeTable(next: string) {
+    setPage(1)
+    setQuery('')
+    setSearchParams(current => {
+      const updated = new URLSearchParams(current)
+      updated.set('view', 'tables')
+      updated.set('table', next)
+      return updated
+    }, { replace: true })
+  }
   return <section className="table-browser" aria-labelledby="browse-tables-heading">
     <div className="table-browser-heading"><div><span className="eyebrow">REVIEWED READ-ONLY ACCESS</span><h2 id="browse-tables-heading">Browse tables</h2><p>Explore bounded pages from reviewed public research tables. Large measurement collections are never loaded in full.</p></div><label className="table-picker">Table<select value={table} onChange={event => changeTable(event.target.value)}>{publicTableConfigs.map(entry => <option key={entry.table} value={entry.table} disabled={!entry.available}>{entry.label}{entry.available ? '' : ' · review pending'}</option>)}</select></label></div>
     <p className="table-browser-description">{spec.description} Source table: <code>{spec.table}</code></p>

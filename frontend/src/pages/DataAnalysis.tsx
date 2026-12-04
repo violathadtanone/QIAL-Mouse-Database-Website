@@ -218,6 +218,7 @@ function PCAChart({ pca }: { pca: AnalysisRow & {
     <section className="analysis-panel pca-analysis-panel" aria-labelledby="pca-heading">
       <div className="analysis-panel-heading"><div><span className="eyebrow">EXPLORATORY · UNSUPERVISED</span><h2 id="pca-heading">Machine Learning — Principal Component Analysis</h2></div></div>
       {pca.available ? <>
+        <p className="pca-explanation">Principal Component Analysis (PCA) combines many anatomical measurements into a smaller number of summary dimensions, making it easier to explore similarities and differences between mice.</p>
         <div className="pca-metrics" aria-label="Principal component analysis results">
           <div><span>Animals included</span><strong>{formatted(animalCount)}</strong></div>
           <div><span>Input features</span><strong>{formatted(featureCount)}</strong></div>
@@ -235,7 +236,7 @@ function PCAChart({ pca }: { pca: AnalysisRow & {
                 yLabel={`PC2 (${formatted(pc2Variance)}%)`}
                 accessibleLabel="Exploratory principal component scores, colored by recorded genotype"
               />
-              <div className="analysis-legend pca-legend" role="group" aria-label="Recorded genotype colour key">
+              <div className="analysis-legend pca-legend" role="group" aria-label="Recorded genotype color key">
                 {genotypes.map(genotype => <span key={genotype}><i style={{ backgroundColor: colorByGenotype.get(genotype) }} />{genotype}</span>)}
               </div>
             </div>
@@ -375,9 +376,9 @@ function AnalysisDashboard() {
   const graphQuery = useGraphDataset()
   const [selectedAnatomyType, setSelectedAnatomyType] = useState('')
   const [selectedAnatomyRegion, setSelectedAnatomyRegion] = useState('')
-  if (summaryQuery.isPending || graphQuery.isPending) return <section className="section container" role="status"><h1>Data Visualisation</h1><p>Loading generated research summaries…</p><Skeleton /></section>
-  if (summaryQuery.isError) return <section className="section container"><h1>Data Visualisation</h1><DataError message={summaryQuery.error.message} onRetry={() => void summaryQuery.refetch()} /></section>
-  if (graphQuery.isError) return <section className="section container"><h1>Data Visualisation</h1><DataError message={graphQuery.error.message} onRetry={() => void graphQuery.refetch()} /></section>
+  if (summaryQuery.isPending || graphQuery.isPending) return <section className="section container" role="status"><h1>Data Visualization</h1><p>Loading generated research summaries…</p><Skeleton /></section>
+  if (summaryQuery.isError) return <section className="section container"><h1>Data Visualization</h1><DataError message={summaryQuery.error.message} onRetry={() => void summaryQuery.refetch()} /></section>
+  if (graphQuery.isError) return <section className="section container"><h1>Data Visualization</h1><DataError message={graphQuery.error.message} onRetry={() => void graphQuery.refetch()} /></section>
 
   const summary = summaryQuery.data
   const graph = graphQuery.data
@@ -439,7 +440,7 @@ function AnalysisDashboard() {
     <div className="analysis-page">
       <section className="analysis-intro container research-page-header">
         <span className="eyebrow">QIAL-DB · RESEARCH DATA</span>
-        <h1>Data Visualisation</h1>
+        <h1>Data Visualization</h1>
         <p>Explore summaries of available research records. Charts describe recorded observations; they do not establish clinical or causal conclusions.</p>
         <div className="analysis-intro-meta"><span>Analysis last updated: {Number.isNaN(generatedAt.getTime()) ? summary.generatedAt : generatedAt.toLocaleString()}</span><Link className="text-link" to="/database">Open Database Explorer →</Link></div>
         <PageHeaderIllustration variant="analysis" />

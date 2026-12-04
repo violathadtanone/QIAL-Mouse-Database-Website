@@ -133,12 +133,38 @@ def get_analysis_artifact(
     if name == "analysis_summary":
         return data
     if name == "pipeline_manifest":
-        return {
+        summary = {
             "artifact": name,
-            "generated_at": data.get("generated_at"),
-            "source_snapshot_sha256": data.get("source_snapshot_sha256"),
-            "tables": data.get("tables"),
-            "limitations": data.get("limitations"),
-            "orchestration": data.get("orchestration"),
+            **{
+                key: data[key]
+                for key in (
+                    "generated_at",
+                    "transformation_version",
+                    "source_tables",
+                    "source_row_counts",
+                    "processed_datasets",
+                    "metadata_chunks_sample",
+                    "not_queried",
+                    "limitations",
+                    "orchestration",
+                )
+                if key in data
+            },
         }
+        if "tables" in data:
+            summary["tables"] = data["tables"]
+        orchestration = data.get("orchestration")
+        if "source_snapshot_sha256" in data:
+            summary["source_snapshot_sha256"] = data["source_snapshot_sha256"]
+        elif isinstance(orchestration, dict) and "source_snapshot_sha256" in orchestration:
+            summary["orchestration_source_snapshot_sha256"] = orchestration[
+                "source_snapshot_sha256"
+            ]
+        else:
+            summary["unavailable_information"] = ["source snapshot checksum"]
+        if "tables" not in data and "source_tables" not in data:
+            summary.setdefault("unavailable_information", []).append(
+                "source table inventory"
+            )
+        return summary
     raise ValueError(f"Artifact '{name}' is not an allowed research artifact.")

@@ -36,8 +36,19 @@ WHERE a.source_snapshot_sha256 = snapshot.source_snapshot_sha256
   AND (NOT $require_anatomical_data OR EXISTS {
     MATCH (a)-[:HAS_ANATOMICAL_DATA]->(:BrainRegion)
   })
-WITH a
-ORDER BY a.animal_id
+WITH a, EXISTS {
+  MATCH (a)-[:HAS_IMAGING]->(:Imaging {
+    selected_prototype_mri: true,
+    precomputed_recorded: true,
+    cloud_metadata_checked: true,
+    cloud_precomputed_available: true
+  })
+} AS has_usable_selected_mri
+ORDER BY CASE
+  WHEN $animal_id IS NULL AND NOT $selected_mri_only
+       AND has_usable_selected_mri THEN 0
+  ELSE 1
+END, a.animal_id
 LIMIT $limit
 CALL (a) {
   OPTIONAL MATCH (a)-[:MEMBER_OF]->(study:Study)
