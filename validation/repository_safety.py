@@ -148,6 +148,7 @@ APPROVED_BRANDING = {
     "duke-reserach-saves-lives.png",
     "duke-reserach-saves-lives_300x223.png",
 }
+APPROVED_FINAL_REPORT_PATH = "docs/IDS 706 - Final Project Documentation.pdf"
 APPROVED_ASSET_PREFIXES = (
     "frontend/public/branding/",
     "frontend/public/imaging/",
@@ -538,7 +539,9 @@ def _prohibited_reason(path: str, size: int) -> str | None:
         for term in ("confidential", "unpublished", "manuscript", "recovery-copy")
     ):
         return "confidential or recovery document"
-    if name.endswith((".doc", ".docx", ".pdf", ".ppt", ".pptx", ".xls", ".xlsx")):
+    if name.endswith((".doc", ".docx", ".pdf", ".ppt", ".pptx", ".xls", ".xlsx")) and (
+        normalized != APPROVED_FINAL_REPORT_PATH
+    ):
         return "unapproved research or office document"
     if name.endswith((".nii", ".nii.gz", ".nifti", ".dcm", ".parquet", ".h5", ".hdf5")):
         return "unapproved research dataset"

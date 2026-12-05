@@ -201,6 +201,27 @@ def test_prohibited_staged_dataset_fails_without_changing_the_index(
     assert _git(root, "diff", "--cached", "--name-only") == staged_before
 
 
+def test_staged_final_report_is_allowed_but_other_pdfs_are_prohibited(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "repo"
+    _repository(root)
+    approved_pdf = root / "docs/IDS 706 - Final Project Documentation.pdf"
+    unapproved_pdf = root / "docs/another-report.pdf"
+    approved_pdf.parent.mkdir(parents=True)
+    approved_pdf.write_bytes(b"%PDF-1.4 synthetic approved report")
+    unapproved_pdf.write_bytes(b"%PDF-1.4 synthetic unapproved report")
+    _git(root, "add", approved_pdf.relative_to(root).as_posix())
+    _git(root, "add", unapproved_pdf.relative_to(root).as_posix())
+
+    report = scan_repository(root, staged=True)
+
+    assert report["passed"] is False
+    assert report["prohibited_files"] == [
+        "docs/another-report.pdf: unapproved research or office document"
+    ]
+
+
 def test_staged_private_environment_file_is_rejected(tmp_path: Path) -> None:
     root = tmp_path / "repo"
     _repository(root)

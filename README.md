@@ -7,7 +7,7 @@
 ![Docker](https://img.shields.io/badge/Docker-Enabled-2496ED?logo=docker&logoColor=white)
 [![CI](https://github.com/violathadtanone/QIAL-Mouse-Database-Website/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/violathadtanone/QIAL-Mouse-Database-Website/actions/workflows/ci.yml)
 [![GitHub Pages](https://github.com/violathadtanone/QIAL-Mouse-Database-Website/actions/workflows/deploy-github-pages.yml/badge.svg)](https://violathadtanone.github.io/QIAL-Mouse-Database-Website/)
-
+[![Cloud Run](https://github.com/violathadtanone/QIAL-Mouse-Database-Website/actions/workflows/deploy-cloud-run.yml/badge.svg)](https://github.com/violathadtanone/QIAL-Mouse-Database-Website/actions/workflows/deploy-cloud-run.yml)
 
 # Quantitative Imaging and Analysis  Reimagined: Modernizing Biomedical Imaging Platform
 
@@ -28,6 +28,7 @@ The project focuses on:
 
 **[Explore the QIAL-DB Research Website](https://violathadtanone.github.io/QIAL-Mouse-Database-Website/)**
 
+## Project Structure
 ```
 QIAL-Mouse-Database-Website/
 ├── .github/
@@ -92,6 +93,7 @@ For this proof of concept, 46 imaging records were selected for interactive visu
 ![Simplified QIAL Database ERD](images/QIAL-DB%20Entity%20Relationship%20Diagram.png)
 <br><br>
 
+
 ## System Architecture
 
 The platform adopts a modular architecture integrating existing research data, automated data processing, analytical outputs, intelligent retrieval, and the modernized research website.
@@ -103,9 +105,11 @@ The architecture consists of four key layers:
 - **Data Sources:** Supabase and Google Cloud Storage.
 - **Data Engineering:** Python, SQL, Polars, NiBabel, and Apache Airflow.
 - **Data Products and Intelligent Retrieval:** Parquet, JSON, Neo4j, FastAPI, and OpenAI.
-- **Research Platform:** React, interactive Neuroglancer visualization, analytical dashboards, and AI-assisted research discovery.
+- **Research Platform:** React, Neuroglancer, analytical dashboards, and AI-assisted research discovery.
 
-Docker and GitHub Actions provide the supporting infrastructure for reproducible development, testing, and deployment.
+The frontend is hosted on GitHub Pages, while the containerized FastAPI backend is hosted on Google Cloud Run.
+
+Docker and GitHub Actions support reproducible development, automated testing, and continuous deployment. Artifact Registry stores backend container images, Secret Manager protects provider credentials, and Workload Identity Federation enables secure deployment authentication.
 
 The research website accesses Supabase and GCS directly, while FastAPI supports AI-assisted retrieval from the relational database, knowledge graph, and analytical outputs.
 
@@ -139,8 +143,6 @@ The research website accesses Supabase and GCS directly, while FastAPI supports 
 ![Neuroglancer](images/neuroglancer.png)
 
 ![AI](images/AI_assistant.png)
-
-<!-- IMAGE PLACEHOLDER: Hosted AI Research Assistant -->
 
 The website is hosted on GitHub Pages, with a FastAPI backend hosted on Google Cloud Run. The AI Research Assistant is designed for public access without login, with responses restricted to QIAL research data and related scientific topics.
 
@@ -410,6 +412,7 @@ Cloud Run uses scale-to-zero configuration to reduce unnecessary resource consum
 
 Public deployment requires authorization to publish the associated research data and analytical artifacts.
 
+Further setup and deployment details can be seen from [Deployment and Security Runbook](docs/deployment-security-runbook.md)
 
 ## Undercurrents of Data Engineering
 
@@ -427,10 +430,6 @@ The project demonstrates eight fundamental principles of data engineering.
 | **Security** | Supabase read-only permissions, row-level security, Google Secret Manager, Workload Identity Federation, bounded AI retrieval, research scope restrictions, and automated repository checks reduce security risks. Neo4j read-only retrieval is enforced at the application level. |
 
 <br><br>
-
-
-The current implementation is a proof of concept rather than a production-ready replacement for the original QIAL-DB platform.
-
 
 ## Current Limitations
 
@@ -460,11 +459,10 @@ Special thanks to Professor Alexandra Badea and the Quantitative Imaging and Ana
 
 Developed as an individual academic project for IDS 706: Data Engineering, Duke University.
 
-## Documentation
+## Deriverables
 
 The final project report provides a comprehensive overview of the
 research background, system architecture, data engineering implementation,
 testing results, and Phase 2 considerations.
 
 - [Final Project Report](INSERT_FILE_PATH)
-- [Deployment and Security Runbook](docs/deployment-security-runbook.md)

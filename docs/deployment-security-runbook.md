@@ -1,39 +1,37 @@
-# Deployment and security gates
+# Deployment and security runbook
 
-This runbook prepares the existing Docker/FastAPI, Neo4j, Supabase, Cloud Run,
-and GitHub Pages architecture. It does not authorize or perform remote changes,
-service creation, credential rotation, deployment, or publication.
+The production frontend is hosted on GitHub Pages and the public FastAPI
+Assistant backend runs on Cloud Run. A successful CI run for a push to `main`
+triggers Pages deployment; the CI workflow also deploys Cloud Run when its
+backend-change filter matches. Pull requests and failed CI runs do not deploy.
+This runbook describes the configured automation and operational checks; it
+does not verify the currently serving Cloud Run revision.
 
-## Deployment gates
+## Deployment flow
 
-### Frontend-only Pages
+- CI tests and builds the application, validates repository security, and runs
+  the isolated Docker/browser smoke checks.
+- Cloud Run deploy is a CI job only for changes under `backend/` (excluding
+  tests), the backend deployment workflow, `.dockerignore`,
+  `python/pyproject.toml`, `python/qial_pipeline/`, or
+  `frontend/public/data/analysis/`. It builds and deploys the exact CI commit.
+  Freshness checks skip a commit if newer backend inputs are on `main`.
+- After the entire CI workflow succeeds for a `main` push, Pages builds the
+  exact CI commit and checks that `main` has not advanced before deploying.
+  If both backend and frontend change, Pages follows the CI workflow, including
+  the backend deployment job.
+- Both workflows serialize deployments without cancelling an active
+  deployment. Manual dispatch remains available: Cloud Run defaults to
+  `deploy: false`; Pages defaults to `publish: false`.
+- Pages uses hosted Assistant mode when `VITE_API_BASE_URL` is configured;
+  otherwise it builds `frontend-only`. Frontend-only mode remains a fallback:
+  the Assistant is unavailable and sends no chat requests. For hosted mode,
+  set the variable to the public Cloud Run HTTPS URL ending in `/api`.
 
-The static frontend can be deployed independently of the hosted Assistant.
-Before publishing, an authorized owner must approve the public Supabase
-records, static analysis artifacts, and any remote GCS imaging objects the site
-can access. The owner must review existing Supabase security findings and
-GraphQL/future-object qualifications, confirm applicable GCS object access, use
-only the public Supabase URL and publishable key, select `frontend-only`, and
-verify the resulting Pages site. This mode sends no Assistant API request and
-includes no Neo4j/OpenAI credentials. It does not expose the FastAPI backend or
-authorize public Cloud Run invocation.
-
-### Hosted Assistant or other public backend exposure
-
-Do not grant public Cloud Run invocation or publish an Assistant-connected
-frontend until all of these are separately reviewed:
-
-1. The accepted AuraDB Free privilege limitation and application compensating
-   controls are documented and explicitly considered for backend exposure.
-2. The owner-reviewed Supabase catalog results are retained; publication
-   approval, GraphQL exposure, and future-object qualifications are addressed.
-3. Cloud Run IAM, application access-code behavior, CORS origin, per-process
-   limits, and the actual OpenAI project/key spend configuration are reviewed.
-   These controls are not interchangeable.
-4. The Cloud Run runtime identity is least-privilege and deployment scaling is
-   bounded; this does not remove the AuraDB privilege limitation.
-5. CI, clean-checkout Docker smoke, security checks, and authenticated health
-   checks pass.
+The `github-pages` and `cloud-run-production` GitHub environments remain the
+deployment targets. Preserve their approved branch and reviewer policies.
+Public access to research records and imaging remains subject to the applicable
+scientific publication approval.
 
 ## Neo4j AuraDB Free: accepted residual risk
 
@@ -48,16 +46,17 @@ infrastructure limitation, not a completed security control.
 
 The backend compensates at the application layer with approved parameterized
 read queries, bounded graph retrieval, no arbitrary AI-generated Cypher
-execution, read-mode transaction routing, protected backend access,
-server-side credential storage, and safe logging. The driver's `READ_ACCESS`
-mode is a routing hint and application guard; it is not database authorization
-and does not remove the account's write privileges.
+execution, read-mode transaction routing, server-side credential storage, and
+safe logging. The driver's `READ_ACCESS` mode is a routing hint and application
+guard; it is not database authorization and does not remove the account's write
+privileges. Cloud Run is publicly invokable, so these application controls do
+not make the Neo4j account database-read-only.
 
 Do not repeat the audit, upgrade the subscription, recreate or re-ingest the
 graph, or attempt to change its privileges as part of this work. The owner's
-decision to retain AuraDB Free accepts this specific residual risk only; it does
-not authorize public backend exposure. Preserve these controls and disclose the
-database privilege limitation in deployment approval and the Phase 11 report.
+decision to retain AuraDB Free accepts this specific residual risk for the
+public Assistant. Preserve the controls and disclose the database privilege
+limitation in operational and academic reporting.
 
 ## Supabase: verified current-table controls and qualifications
 
@@ -93,174 +92,188 @@ completed audit or change grants, policies, functions, triggers, schemas, or
 research records. No extra admin access or destructive probe is required for
 this runbook update.
 
-## Assistant access, rate and spend controls
+## Public Assistant, CORS, and cost controls
 
-- The Cloud Run workflow sets `QIAL_REQUIRE_ASSISTANT_ACCESS=true`; the backend
-  access code is a Secret Manager value, never a GitHub Actions variable or a
-  Vite `VITE_*` setting. Researchers enter the code in the Assistant UI; the
-  frontend sends it in an Authorization header, not in the request body or
-  static bundle.
-- Set CORS to the exact HTTPS GitHub Pages origin, without a path. CORS limits
-  browser origins; it is not authentication and does not stop scripts or
-  direct HTTP clients.
-- Cloud Run IAM controls whether a caller can invoke the private service. A
-  GitHub Pages browser cannot mint the required Cloud Run identity token; the
-  Assistant's application access code is not an IAM credential. Keep the
-  service private unless a separately approved browser-compatible auth or
-  server-side mediation design exists.
-- The backend rejects requests larger than 64 KiB, limits messages to 4,000
-  characters, retains at most eight history turns, and bounds tool use. The
-  existing default rate limits are five requests per minute and 20 per day per
-  process. They are in-memory and reset on process restart; with Cloud Run
-  scaling to two instances, they do not impose a durable cross-instance limit.
-- OpenAI documents optional monthly hard limits at organization, project, and
-  API-key scope. An organization limit applies across its projects, a project
-  limit applies to traffic billed to that project, and an API-key limit applies
-  only to requests using that key. When tracked spend reaches an applicable
-  enforced limit, affected requests can fail with HTTP 429; enforcement can
-  lag and allow slight overage. Spend alerts and budgets are advisory unless
-  hard-limit enforcement is explicitly enabled. No provider limit or project
-  setting has been verified for this deployment; do not claim a guaranteed
-  total-spend cap. The application's request counters remain process-local.
-- Do not enable public invocation until the access-code design, Cloud Run IAM
-  path, provider project/key, actual enforced spend limit, and their
-  limitations are separately approved. The Cloud Run workflow deploys private
-  by default. Public `allUsers` invocation is a separate, owner-approved IAM
-  action and is not authorized by accepting the AuraDB Free limitation.
+The Assistant is public: it requires no login, access code, or Cloud Run
+identity token. The Cloud Run service is deployed with unauthenticated
+invocation enabled. Provider credentials remain server-side in Secret Manager;
+the browser receives only the public Supabase URL and publishable key.
 
-## GitHub Actions and Cloud Run preparation
+The backend restricts answers to QIAL research. It rejects clearly unrelated
+requests and recognized prompt-injection attempts before calling OpenAI, and
+its system instructions preserve that scope. Retrieval uses bounded,
+allowlisted, parameterized read tools; the model cannot execute arbitrary SQL
+or Cypher. Scope screening is heuristic rather than a formal semantic
+guarantee, so preserve the server-side restrictions and review unexpected
+responses.
 
-The CI workflow runs deterministic backend/pipeline/validation and frontend
-tests, TypeScript/Vite production build, repository security checks, Docker
-image-layer scanning, and a synthetic clean-checkout smoke test. It uses no
-production credentials and makes no paid provider calls.
+`QIAL_ALLOWED_ORIGINS` is set from the exact HTTPS `PAGES_ORIGIN` with no path.
+CORS allows `GET`/`POST` and the `Content-Type` header without credentials.
+CORS is a browser policy, not authentication: non-browser clients can call the
+public API directly.
 
-The manually dispatched Cloud Run workflow defaults to `deploy: false`, uses
-Workload Identity Federation, deploys a private revision, and verifies health
-with an authenticated request. Before an owner enables it:
+Request and retrieval bounds include:
 
-1. Configure the GitHub `cloud-run-production` environment with required
-   reviewers and restrict deployment branches.
-2. Set Actions variables for the project, region, service, Artifact Registry
-   repository, Workload Identity provider, deployer/runtime service accounts,
-   Neo4j URI/database, Supabase public configuration, Pages origin, and model.
-   Do not put credentials in Actions variables.
-3. An authorized GCP administrator enables the existing Cloud Run and Artifact
-   Registry APIs and provisions the Artifact Registry repository if absent.
-   Configure Workload Identity Federation with an attribute condition limited
-   to this repository and the approved deployment branch.
-4. Bind that repository/branch-restricted workload principal to the deployer
-   service account with `roles/iam.workloadIdentityUser`. Grant the deployer
-   `roles/artifactregistry.writer` on the image repository, the Cloud Run
-   deployment permissions required by this workflow (for example
-   `roles/run.admin` or a reviewed custom role), and
-   `roles/iam.serviceAccountUser` on the runtime service account so it can be
-   attached to the service. Grant the deployer `roles/run.invoker` on this
-   service for the authenticated health check. The workflow uses the
-   impersonated deployer identity to mint an ID token with the Cloud Run
-   service URL—not the `/api/health` path—as its audience, then sends it as a
-   bearer token to `/api/health`. The runtime identity needs Secret Accessor
-   only on this service's OpenAI key, Neo4j username/password, and assistant-code
-   secrets; do not grant project-wide Secret Accessor. The required IAM
-   bindings and token-generation permissions must be confirmed by an
-   authorized GCP administrator; they are not verified here.
-5. Store versioned secrets in Secret Manager:
-   `QIAL_OPENAI_API_KEY`, `QIAL_NEO4J_USERNAME`, `QIAL_NEO4J_PASSWORD`, and
-   `QIAL_ASSISTANT_ACCESS_TOKEN`. Have an authorized owner verify which
-   organization-, project-, or API-key hard limits apply and whether enforcement
-   is enabled; configure alerts separately. Use the approved AuraDB Free credentials only with the
-   application-level controls described above; do not describe them as
-   database-enforced read-only credentials.
-6. Review the workflow's limits (one vCPU, 1 GiB memory, zero minimum and two
-   maximum instances, concurrency four, 90-second request timeout), health
-   probes, environment values, and authenticated health result.
-7. After all security gates pass and the owner explicitly approves public API
-   access, an authorized administrator may grant `roles/run.invoker` to
-   `allUsers` on only this service. This is not part of the workflow. Verify
-   the access-code gate and spend control again before that IAM change.
+- 64 KiB maximum POST body, 4,000-character message, and eight history turns.
+- Five chat requests per minute and 20 per day, counted in memory by each
+  backend process. These are shared by callers of that process, not per-user
+  or globally coordinated. Limits reset on process restart; separate Cloud Run
+  instances have separate counters.
+- At most 1,200 output tokens, three tool rounds, and six tool calls per
+  request. Animal examples default to three and are capped at ten.
+- Cloud Run is capped at one vCPU, 1 GiB memory, zero minimum and two maximum
+  instances, concurrency four, and a 90-second request timeout.
 
-Keep Cloud Run minimum instances at zero unless the owner approves the ongoing
-cost. Apply an Artifact Registry cleanup policy for superseded image tags and
-revisions. Cloud Run, Artifact Registry, Secret Manager, GitHub Actions, and
-OpenAI usage can incur costs; no cost estimate is possible without region,
-traffic, and the approved provider budget.
+These controls reduce exposure but do not guarantee a total usage or spending
+cap. Configure and verify OpenAI project/key hard limits and billing alerts
+directly in the provider account; budgets and alerts may be advisory, and
+enforcement can lag. Cloud Run, Artifact Registry storage, Secret Manager,
+GitHub Actions, and provider usage may incur charges.
 
-## GitHub Pages deployment preparation
+## GitHub Actions and Cloud Run operations
 
-The manually dispatched artifact-based Pages workflow defaults to
-`publish: false` and now supports a frontend-only build independently of the
-Assistant backend. This is the preferred initial publishing option. The user
-must preserve the existing `gh-pages` branch and current published site until
-the replacement is deployed and verified.
+The Cloud Run workflow uses Workload Identity Federation (no service-account
+key stored in GitHub), builds an image in Artifact Registry tagged with the
+source commit SHA, and deploys that revision publicly. Confirm the
+`cloud-run-production` environment retains its intended branch and reviewer
+policies.
 
-### Frontend-only GitHub Pages deployment
+Configure these **repository Actions variables** (not GitHub secrets):
 
-Before approval:
+- `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_CLOUD_RUN_SERVICE`,
+  `GCP_ARTIFACT_REPOSITORY`
+- `GCP_DEPLOYER_SERVICE_ACCOUNT`, `GCP_RUNTIME_SERVICE_ACCOUNT`,
+  `GCP_WORKLOAD_IDENTITY_PROVIDER`
+- `NEO4J_URI`, `NEO4J_DATABASE`, `OPENAI_MODEL`
+- `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `PAGES_ORIGIN`
+- `VITE_API_BASE_URL` for the Pages hosted-Assistant build; it must be the
+  Cloud Run HTTPS URL ending in `/api`. Leave it unset to use frontend-only
+  mode.
 
-1. In **Settings → Pages**, select **GitHub Actions** as the build and
-   deployment source. Configure the `github-pages` environment with the
-   desired reviewers and branch restrictions.
-2. Add repository Actions variables:
-   - `SUPABASE_URL`: the approved HTTPS Supabase project URL.
-   - `SUPABASE_PUBLISHABLE_KEY`: the approved browser-safe publishable key.
-   - `VITE_API_BASE_URL` is optional and is ignored in `frontend-only` mode.
-     Do not put an OpenAI, Neo4j, service-account, or Assistant access-code
-     credential in Actions variables or the public bundle.
-3. From **Actions → Deploy frontend to GitHub Pages → Run workflow**, select
-   branch `main`, set `publish` to `true`, and choose `assistant_mode`:
-   - `frontend-only` (default): no API URL is required; the Assistant is
-     visibly unavailable and disabled, while local development still uses its
-     local API.
-   - `hosted-api`: requires the optional API URL to be an approved HTTPS
-     Cloud Run API endpoint ending in `/api`. Do not use this until the
-     separate hosted-Assistant authentication design is approved.
-4. Before publishing, confirm that scientific approval covers the public
-   Supabase records, static analytical artifacts, and any remote GCS imaging
-   objects accessible from the site. After the run completes, open its
-   deployment URL and confirm the repository
-   base path `/QIAL-Mouse-Database-Website/`, homepage and client-side routes,
-   Supabase-backed read access, remote imaging actions, analysis artifacts,
-   and Assistant status. In frontend-only mode verify chat is disabled and no
-   API request is sent. Confirm that only public Supabase configuration is
-   present in static assets and that private provider credentials are absent.
-   Publishing publicly accessible records still requires scientific
-   publication authorization.
+No GitHub Actions secrets are required by the workflows. Cloud Run reads these
+**Secret Manager secrets** at runtime: `QIAL_OPENAI_API_KEY`,
+`QIAL_NEO4J_USERNAME`, and `QIAL_NEO4J_PASSWORD`. Grant the runtime service
+account Secret Accessor only on those secrets. Do not configure an Assistant
+access-code secret.
 
-Keep the current `gh-pages` branch and deployment intact until this verification
-passes and the owner accepts the replacement. If rollback is needed, an
-authorized owner must open **Settings → Pages**, change the build and
-deployment source to **Deploy from a branch**, select `gh-pages`, select
-`/(root)`, and save. Setting the workflow's `publish` input to `false` only
-prevents a new workflow deployment; it does not restore the prior site. The
-existing branch has its site files at its root. Once the Actions deployment is
-verified and rollback is no longer needed, an authorized repository owner may
-retire `gh-pages` from **Settings → Branches** or with
-`git push origin --delete gh-pages`. Do not delete it before that point.
+Restrict the Workload Identity Federation provider to this repository and the
+approved branch. Grant its principal Workload Identity User on the deployer
+service account. The deployer requires Artifact Registry Writer on the image
+repository, reviewed Cloud Run deployment permissions, and Service Account
+User on the runtime account. The Cloud Run service must permit unauthenticated
+invocation (`allUsers` with Cloud Run Invoker), as required by the public
+browser client. Keep the runtime identity otherwise least-privilege.
 
-### Optional hosted Assistant build
+The workflow sets the public Supabase configuration, `NEO4J_URI`,
+`NEO4J_DATABASE`, `OPENAI_MODEL`, the Pages origin, and request limits (5 per
+minute, 20 per day). It preserves Cloud Run limits of one vCPU, 1 GiB, zero
+minimum/two maximum instances, concurrency four, and 90 seconds. Startup and
+liveness probes use `/api/health`.
 
-The hosted mode additionally requires:
+Automatic backend deployment follows successful CI on a `main` push only when
+backend inputs changed. The reusable deploy workflow checks out the exact CI
+SHA and checks `main` freshness before building and before deployment.
+Deployments are serialized. Manual Cloud Run dispatch remains available but
+defaults to `deploy: false`; provide `deploy: true` and, when needed, an exact
+`source_sha`.
 
-- `VITE_API_BASE_URL`: approved Cloud Run HTTPS URL ending in `/api`.
-- The existing `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` public variables.
+1. Keep the `cloud-run-production` environment restricted to the approved
+   deployment branch, with its configured reviewers.
+2. Maintain the repository Actions variables listed above. Do not put
+   credentials in Actions variables.
+3. Keep Workload Identity Federation restricted to this repository and the
+   approved branch; ensure the deployer retains the required Artifact Registry,
+   Cloud Run, and runtime-service-account permissions.
+4. Ensure the runtime identity has Secret Accessor only on the three secrets
+   listed above. Do not grant project-wide Secret Accessor. Cloud Run health
+   checks are unauthenticated HTTPS requests; no deployer invoker role or
+   identity-token generation is used for health verification.
+5. Confirm the three Secret Manager secret versions are current and that
+   OpenAI project/key spending controls and alerts match the owner's approved
+   settings. Provider-side limits are not configured by these workflows.
+6. Preserve the deployed resource limits and review Cloud Run usage, Artifact
+   Registry storage, Secret Manager use, GitHub Actions consumption, and
+   OpenAI usage. These services may incur costs.
 
-The Vite production check rejects non-HTTPS API URLs, credentials in URLs,
-localhost, and paths other than `/api`. Both modes retain the
-`/QIAL-Mouse-Database-Website/` base path. The Assistant access code does not
-satisfy Cloud Run IAM, and a public bundle must not contain a service-account
-credential or IAM token. The currently private Cloud Run API is therefore not
-callable directly from the Pages browser. Keep the frontend-only option
-independent of this unresolved hosted Assistant decision.
+## GitHub Pages deployment
 
-## Smoke test, rollback, and cost handling
+The Pages workflow listens for completion of **CI — Build, Test & Validate**.
+It deploys only after successful CI for a push to `main`, checks out the
+commit tested by CI, and skips deployment if `main` advances before publishing.
+It has its own serialized deployment group. CI must complete successfully,
+including the backend deployment job when backend inputs changed, before Pages
+starts. Pull requests do not publish.
 
-After an approved hosted-Assistant deployment, verify `GET /api/health` over HTTPS using an
-authorized identity, confirm provider configuration booleans and
-`assistant_access_required: true` plus `assistant_access_configured: true`,
-verify the approved Pages origin in CORS,
-and confirm an unauthenticated chat request is denied before provider access.
-Use mocked responses for browser conversation tests; do not run paid chat
-requests as a smoke test.
+The workflow uses repository Actions variables `SUPABASE_URL` and
+`SUPABASE_PUBLISHABLE_KEY`. Set `VITE_API_BASE_URL` to the public Cloud Run
+HTTPS URL ending in `/api` for the hosted Assistant; the automatic build uses
+frontend-only mode when this variable is empty. The hosted URL is public and
+the frontend contains no OpenAI, Neo4j, service-account, or other private
+credentials.
+
+For manual recovery or an intentional frontend-only build, use **Actions →
+Deploy frontend to GitHub Pages → Run workflow**, choose `main`, set
+`publish: true`, then select `frontend-only` or `hosted-api`. `publish` defaults
+to `false`. Frontend-only mode keeps the Assistant unavailable and sends no
+chat requests; it remains a supported fallback.
+
+After a deployment, confirm the repository base path
+`/QIAL-Mouse-Database-Website/`, client-side routes, Supabase reads, imaging
+links, analysis artifacts, and the Assistant's connection status. For hosted
+mode, also complete the health and CORS checks below. Public availability of
+research records, static analytical artifacts, and remote GCS imaging remains
+subject to scientific publication approval.
+
+Keep the existing `gh-pages` branch as a rollback option. To revert Pages,
+open **Settings → Pages**, select **Deploy from a branch**, choose `gh-pages`
+and `/(root)`, then save. Setting `publish: false` only prevents a manual
+workflow deployment; it does not roll back the current site. Do not delete the
+branch while it is needed for rollback.
+
+## Health checks, troubleshooting, and rollback
+
+The Cloud Run workflow verifies the deployed public HTTPS endpoint directly;
+it does not mint an identity token. To inspect the current deployment:
+
+```sh
+SERVICE_URL="$(gcloud run services describe "$SERVICE" \
+  --project "$PROJECT_ID" --region "$REGION" --format='value(status.url)')"
+curl --fail --show-error "$SERVICE_URL/api/health"
+```
+
+Expect `status: "ok"`, configured provider flags, and
+`assistant_access_required: false`. These flags report configuration, not
+guaranteed live provider availability. The workflow also posts an unrelated
+exchange-rate question and expects the fixed QIAL-only response with HTTP 200;
+the backend rejects it before calling OpenAI. This is a safe public-access
+smoke check. Do not use a paid in-scope prompt for health verification.
+
+Check the browser origin with a CORS preflight:
+
+```sh
+curl --include --request OPTIONS "$SERVICE_URL/api/research/chat" \
+  --header "Origin: $PAGES_ORIGIN" \
+  --header "Access-Control-Request-Method: POST" \
+  --header "Access-Control-Request-Headers: content-type"
+```
+
+If Cloud Run did not deploy, inspect the CI run and its `backend_changed`
+output: documentation-only changes intentionally do not deploy the backend.
+For build or deployment failures, check the exact SHA, freshness result,
+Workload Identity Federation trust, deployer IAM permissions, Artifact
+Registry access, and runtime access to the three Secret Manager secrets. If
+health reports a provider as unconfigured, verify its Cloud Run variable or
+secret mapping. If Pages cannot reach chat, verify `VITE_API_BASE_URL` ends in
+`/api`, `PAGES_ORIGIN` exactly matches the deployed site origin, and the Cloud
+Run service permits public invocation. HTTP 429 indicates a process-local
+request limit; requests share each instance's counters.
+
+Read service logs with:
+
+```sh
+gcloud run services logs read "$SERVICE" \
+  --project "$PROJECT_ID" --region "$REGION" --limit 50
+```
 
 Cloud Run creates immutable revisions. Record the last known-good revision
 before rollout; an authorized operator can roll traffic back with:
@@ -273,9 +286,10 @@ gcloud run services update-traffic "$SERVICE" \
 ```
 
 For Pages, use the **Settings → Pages** branch-source rollback above; do not
-edit the deployed artifact in place. Check Cloud Run
-instance, request, and egress metrics; Artifact Registry storage; Secret Manager
-usage; GitHub Actions consumption; and OpenAI project usage after each rollout.
+edit the deployed artifact in place. Keep `gh-pages` until it is no longer
+needed for rollback. Review Cloud Run instance, request, and egress metrics,
+Artifact Registry storage, Secret Manager use, GitHub Actions consumption, and
+OpenAI project usage after rollout.
 
 ## Official references
 
@@ -283,11 +297,8 @@ usage; GitHub Actions consumption; and OpenAI project usage after each rollout.
 - [Neo4j role management and built-in roles](https://neo4j.com/docs/operations-manual/current/authentication-authorization/manage-roles/)
 - [Cloud Run service secrets](https://docs.cloud.google.com/run/docs/configuring/services/secrets)
 - [Cloud Run container health checks](https://docs.cloud.google.com/run/docs/configuring/instances/healthchecks)
-- [Cloud Run authenticated requests](https://docs.cloud.google.com/run/docs/authenticating/developers)
-- [Cloud Run service-to-service authentication](https://docs.cloud.google.com/run/docs/authenticating/service-to-service)
 - [Workload Identity Federation for deployment pipelines](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines)
 - [Service account authentication roles](https://docs.cloud.google.com/iam/docs/service-account-permissions)
-- [gcloud print-identity-token](https://docs.cloud.google.com/sdk/gcloud/reference/auth/print-identity-token)
 - [Cloud Run IAM roles](https://docs.cloud.google.com/run/docs/reference/iam/roles)
 - [Artifact Registry access control](https://docs.cloud.google.com/artifact-registry/docs/access-control)
 - [GitHub Pages custom workflows](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
