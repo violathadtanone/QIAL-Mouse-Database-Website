@@ -1,13 +1,12 @@
 from __future__ import annotations
 
-import hmac
 import json
 import time
 from collections import deque
 from datetime import datetime, timezone
 from threading import Lock
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -19,7 +18,6 @@ from qial_pipeline.config import load_settings as load_pipeline_settings
 
 
 settings = get_settings()
-MIN_ASSISTANT_ACCESS_TOKEN_LENGTH = 32
 
 
 class ChatRequestLimiter:
@@ -139,7 +137,7 @@ app.add_middleware(
     allow_origins=list(settings.allowed_origins),
     allow_credentials=False,
     allow_methods=["GET", "POST"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_headers=["Content-Type"],
 )
 app.state.assistant = ResearchAssistant(settings)
 app.state.chat_limiter = ChatRequestLimiter(
@@ -160,8 +158,6 @@ def health() -> dict[str, object]:
         relational_configured = True
     except RuntimeError:
         relational_configured = False
-    access_required = bool(settings.assistant_access_token) or settings.require_assistant_access
-    access_configured = len(settings.assistant_access_token) >= MIN_ASSISTANT_ACCESS_TOKEN_LENGTH
     return {
         "status": "ok",
         "service": "qial-research-assistant",
@@ -171,23 +167,13 @@ def health() -> dict[str, object]:
             "neo4j_configured": graph_configured,
             "supabase_publishable_key_configured": relational_configured,
         },
-        "assistant_access_required": access_required,
-        "assistant_access_configured": not access_required or access_configured,
+        "assistant_access_required": False,
         "neo4j_access_mode": "application-enforced read-only session",
     }
 
 
 @app.post("/api/research/chat", response_model=ChatResponse)
-def research_chat(request: ChatRequest, http_request: Request) -> ChatResponse:
-    access_token = settings.assistant_access_token
-    access_required = bool(access_token) or settings.require_assistant_access
-    access_configured = len(access_token) >= MIN_ASSISTANT_ACCESS_TOKEN_LENGTH
-    if access_required and not access_configured:
-        raise HTTPException(
-            status_code=503,
-            detail="Assistant access is not configured.",
-        )
-
+def research_chat(request: ChatRequest) -> ChatResponse:
     limit = app.state.chat_limiter.consume()
     if limit == "minute":
         raise HTTPException(
@@ -200,19 +186,6 @@ def research_chat(request: ChatRequest, http_request: Request) -> ChatResponse:
             status_code=429,
             detail="The assistant has reached its daily request limit.",
         )
-
-    if access_required:
-        authorization = http_request.headers.get("authorization", "")
-        supplied_token = (
-            authorization.removeprefix("Bearer ").strip()
-            if authorization.startswith("Bearer ")
-            else ""
-        )
-        if not hmac.compare_digest(supplied_token, access_token):
-            raise HTTPException(
-                status_code=401,
-                detail="A valid assistant access code is required.",
-            )
 
     try:
         return app.state.assistant.answer(request)

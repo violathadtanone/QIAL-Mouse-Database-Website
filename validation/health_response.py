@@ -20,10 +20,8 @@ def validate_health_response(payload: str) -> None:
 
     if not isinstance(data, dict) or data.get("status") != "ok":
         raise ValueError("Health response did not report status=ok.")
-    if data.get("assistant_access_required") is not True:
-        raise ValueError("Assistant access protection is not required.")
-    if data.get("assistant_access_configured") is not True:
-        raise ValueError("Assistant access protection is not configured.")
+    if data.get("assistant_access_required") is not False:
+        raise ValueError("The Assistant must be available without an access code.")
 
     providers = data.get("providers")
     if not isinstance(providers, dict):

@@ -12,8 +12,7 @@ from validation.health_response import validate_health_response
 def _healthy_response() -> dict[str, object]:
     return {
         "status": "ok",
-        "assistant_access_required": True,
-        "assistant_access_configured": True,
+        "assistant_access_required": False,
         "providers": {
             "openai_configured": True,
             "neo4j_configured": True,
@@ -51,9 +50,9 @@ def test_rejects_malformed_or_non_object_health_responses(
         validate_health_response(payload)
 
 
-def test_rejects_unprotected_assistant() -> None:
+def test_rejects_assistant_that_requires_an_access_code() -> None:
     response = _healthy_response()
-    response["assistant_access_required"] = False
+    response["assistant_access_required"] = True
 
-    with pytest.raises(ValueError, match="not required"):
+    with pytest.raises(ValueError, match="without an access code"):
         validate_health_response(json.dumps(response))

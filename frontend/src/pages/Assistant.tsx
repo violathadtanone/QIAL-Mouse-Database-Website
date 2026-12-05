@@ -45,11 +45,9 @@ function providersAreConfigured(payload: unknown): boolean {
     return false
   }
   const providers = payload.providers
-  const requiredAccessIsUnconfigured =
+  const backendRequiresAccess =
     'assistant_access_required' in payload &&
-    payload.assistant_access_required === true &&
-    (!('assistant_access_configured' in payload) ||
-      payload.assistant_access_configured !== true)
+    payload.assistant_access_required === true
   return (
     typeof providers === 'object' &&
     providers !== null &&
@@ -59,7 +57,7 @@ function providersAreConfigured(payload: unknown): boolean {
     providers.neo4j_configured === true &&
     'supabase_publishable_key_configured' in providers &&
     providers.supabase_publishable_key_configured === true &&
-    !requiredAccessIsUnconfigured
+    !backendRequiresAccess
   )
 }
 
@@ -344,8 +342,6 @@ export function Assistant({
   const [apiStatus, setApiStatus] = useState<ApiStatus>(
     apiBase ? 'checking' : 'not-configured',
   )
-  const [accessRequired, setAccessRequired] = useState(false)
-  const [accessCode, setAccessCode] = useState('')
   const [messages, setMessages] = useState<AssistantMessage[]>([])
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
@@ -368,12 +364,6 @@ export function Assistant({
           signal: controller.signal,
         })
         const payload: unknown = response.ok ? await response.json() : null
-        setAccessRequired(
-          typeof payload === 'object' &&
-            payload !== null &&
-            'assistant_access_required' in payload &&
-            payload.assistant_access_required === true,
-        )
         setApiStatus(
           !response.ok
             ? 'unavailable'
@@ -422,8 +412,7 @@ export function Assistant({
     if (
       !apiBase ||
       !message ||
-      requestPendingRef.current ||
-      (accessRequired && !accessCode.trim())
+      requestPendingRef.current
     ) {
       return
     }
@@ -452,12 +441,7 @@ export function Assistant({
     try {
       const response = await fetch(`${apiBase}/research/chat`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(accessCode.trim()
-            ? { Authorization: `Bearer ${accessCode.trim()}` }
-            : {}),
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message,
           conversation_id: conversationId,
@@ -476,9 +460,7 @@ export function Assistant({
       }
       if (!response.ok) {
         if (response.status === 401) {
-          throw new Error(
-            'The research access code was not accepted. Check the code and try again.',
-          )
+          throw new Error('The hosted Assistant is not available for public access.')
         }
         const detail =
           typeof payload === 'object' &&
@@ -545,18 +527,13 @@ export function Assistant({
     }
   }
 
-  const apiStatusText =
-    apiStatus === 'available' && accessRequired
-      ? accessCode.trim()
-        ? 'Access code entered'
-        : 'Access code required'
-      : {
-          checking: 'Connecting...',
-          available: 'Chat available',
-          'providers-unconfigured': 'Chat unavailable',
-          unavailable: 'Chat unavailable',
-          'not-configured': 'Chat unavailable',
-        }[apiStatus]
+  const apiStatusText = {
+    checking: 'Connecting...',
+    available: 'Chat available',
+    'providers-unconfigured': 'Chat unavailable',
+    unavailable: 'Chat unavailable',
+    'not-configured': 'Chat unavailable',
+  }[apiStatus]
 
   return (
     <aside
@@ -634,12 +611,6 @@ export function Assistant({
                 The AI Research Assistant is unavailable in this frontend-only
                 deployment because no approved backend API is configured. Local
                 development continues to use the local application API.
-              </p>
-            )}
-            {accessRequired && (
-              <p className="assistant-access-notice">
-                Enter the temporary access code shared by the QIAL team to
-                submit a research question.
               </p>
             )}
             <ul>
@@ -750,18 +721,6 @@ export function Assistant({
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={onInputKeyDown}
         />
-        {accessRequired && (
-          <label className="assistant-access-code">
-            <span>Research access code</span>
-            <input
-              type="password"
-              autoComplete="off"
-              value={accessCode}
-              onChange={(event) => setAccessCode(event.target.value)}
-              placeholder="Enter the code shared by the QIAL team"
-            />
-          </label>
-        )}
         <div className="assistant-composer-footer">
           <span>Enter to send · Shift+Enter for a new line</span>
           <button
@@ -770,8 +729,7 @@ export function Assistant({
             disabled={
               !apiBase ||
               !draft.trim() ||
-              pending ||
-              (accessRequired && !accessCode.trim())
+              pending
             }
           >
             Send <Icon name="arrow" width="16" height="16" />

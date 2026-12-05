@@ -157,7 +157,7 @@ describe('global research assistant panel', () => {
     )
   })
 
-  it('reports the assistant unavailable when required access is unconfigured', async () => {
+  it('reports the assistant unavailable if the backend still requires access', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(
@@ -166,7 +166,6 @@ describe('global research assistant panel', () => {
             JSON.stringify({
               status: 'ok',
               assistant_access_required: true,
-              assistant_access_configured: false,
               providers: {
                 openai_configured: true,
                 neo4j_configured: true,
@@ -613,7 +612,7 @@ describe('global research assistant panel', () => {
     expect(screen.queryByTestId('assistant-image-card')).not.toBeInTheDocument()
   })
 
-  it('keeps a temporary access code out of the request body', async () => {
+  it('submits research questions without an access code', async () => {
     const chatOptions: RequestInit[] = []
     const fetchMock = vi.fn(
       async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -621,8 +620,7 @@ describe('global research assistant panel', () => {
           return new Response(
             JSON.stringify({
               status: 'ok',
-              assistant_access_required: true,
-              assistant_access_configured: true,
+              assistant_access_required: false,
               providers: {
                 openai_configured: true,
                 neo4j_configured: true,
@@ -644,11 +642,11 @@ describe('global research assistant panel', () => {
     renderSite()
     fireEvent.click(screen.getByRole('button', { name: 'AI Assistant' }))
 
-    const accessCode = await screen.findByLabelText('Research access code')
-    expect(await screen.findByText('Access code required')).toBeInTheDocument()
+    expect(await screen.findByText('Chat available')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/access code/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/access code/i)).not.toBeInTheDocument()
     const sendButton = screen.getByRole('button', { name: 'Send' })
     expect(sendButton).toBeDisabled()
-    fireEvent.change(accessCode, { target: { value: 'temporary-code' } })
     const message = screen.getByRole('textbox', {
       name: 'Ask about QIAL-DB data',
     })
@@ -663,18 +661,17 @@ describe('global research assistant panel', () => {
       ),
     ).toBeInTheDocument()
     const headers = new Headers(chatOptions[0]?.headers)
-    expect(headers.get('Authorization')).toBe('Bearer temporary-code')
-    expect(String(chatOptions[0]?.body)).not.toContain('temporary-code')
+    expect(headers.has('Authorization')).toBe(false)
+    expect(chatOptions[0]?.body).toContain('Find available MRI records')
   })
 
-  it('explains rejected access codes without including them in the error', async () => {
+  it('explains when the hosted backend is not configured for public access', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       if (String(input).endsWith('/health')) {
         return new Response(
           JSON.stringify({
             status: 'ok',
-            assistant_access_required: true,
-            assistant_access_configured: true,
+            assistant_access_required: false,
             providers: {
               openai_configured: true,
               neo4j_configured: true,
@@ -686,7 +683,7 @@ describe('global research assistant panel', () => {
       }
       return new Response(
         JSON.stringify({
-          detail: 'A valid assistant access code is required.',
+          detail: 'Authentication required.',
         }),
         { status: 401, headers: { 'Content-Type': 'application/json' } },
       )
@@ -694,9 +691,6 @@ describe('global research assistant panel', () => {
     vi.stubGlobal('fetch', fetchMock)
     renderSite()
     fireEvent.click(screen.getByRole('button', { name: 'AI Assistant' }))
-    fireEvent.change(await screen.findByLabelText('Research access code'), {
-      target: { value: 'incorrect-temporary-code' },
-    })
     const message = screen.getByRole('textbox', {
       name: 'Ask about QIAL-DB data',
     })
@@ -706,15 +700,12 @@ describe('global research assistant panel', () => {
     fireEvent.submit(message.closest('form')!)
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'The research access code was not accepted. Check the code and try again.',
+      'The hosted Assistant is not available for public access.',
     )
     expect(
       screen.getByRole('article', { name: 'Assistant response' }),
     ).toHaveTextContent(
-      'The research access code was not accepted. Check the code and try again.',
-    )
-    expect(screen.getByRole('alert')).not.toHaveTextContent(
-      'incorrect-temporary-code',
+      'The hosted Assistant is not available for public access.',
     )
   })
 })

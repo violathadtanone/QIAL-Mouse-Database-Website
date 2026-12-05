@@ -200,7 +200,7 @@ jobs:
               print(f"Skipping stale backend commit {source_sha}; main is now {latest_sha}.")
           PY
 
-      - name: Deploy publicly reachable, application-protected Cloud Run revision
+      - name: Deploy public Cloud Run revision with server-side secrets
         if: inputs.source_sha == '' || steps.final_freshness.outputs.deploy == 'true'
         run: |
           set -euo pipefail
@@ -222,8 +222,8 @@ jobs:
             --deploy-health-check \
             --startup-probe=httpGet.path=/api/health,httpGet.port=8000,initialDelaySeconds=10,failureThreshold=3,timeoutSeconds=3,periodSeconds=10 \
             --liveness-probe=httpGet.path=/api/health,httpGet.port=8000,failureThreshold=3,timeoutSeconds=3,periodSeconds=30 \
-            --set-env-vars="OPENAI_MODEL=${OPENAI_MODEL},NEO4J_URI=${NEO4J_URI},NEO4J_DATABASE=${NEO4J_DATABASE},VITE_SUPABASE_URL=${SUPABASE_URL},VITE_SUPABASE_PUBLISHABLE_KEY=${SUPABASE_PUBLISHABLE_KEY},QIAL_REQUIRE_ASSISTANT_ACCESS=true,QIAL_ALLOWED_ORIGINS=${PAGES_ORIGIN},QIAL_CHAT_REQUESTS_PER_MINUTE=5,QIAL_DAILY_CHAT_REQUEST_LIMIT=20" \
-            --set-secrets="OPENAI_API_KEY=QIAL_OPENAI_API_KEY:latest,NEO4J_USERNAME=QIAL_NEO4J_USERNAME:latest,NEO4J_PASSWORD=QIAL_NEO4J_PASSWORD:latest,QIAL_ASSISTANT_ACCESS_TOKEN=QIAL_ASSISTANT_ACCESS_TOKEN:latest"
+            --set-env-vars="OPENAI_MODEL=${OPENAI_MODEL},NEO4J_URI=${NEO4J_URI},NEO4J_DATABASE=${NEO4J_DATABASE},VITE_SUPABASE_URL=${SUPABASE_URL},VITE_SUPABASE_PUBLISHABLE_KEY=${SUPABASE_PUBLISHABLE_KEY},QIAL_ALLOWED_ORIGINS=${PAGES_ORIGIN},QIAL_CHAT_REQUESTS_PER_MINUTE=5,QIAL_DAILY_CHAT_REQUEST_LIMIT=20" \
+            --set-secrets="OPENAI_API_KEY=QIAL_OPENAI_API_KEY:latest,NEO4J_USERNAME=QIAL_NEO4J_USERNAME:latest,NEO4J_PASSWORD=QIAL_NEO4J_PASSWORD:latest"
 
       - name: Verify Cloud Run health endpoint
         if: inputs.source_sha == '' || steps.final_freshness.outputs.deploy == 'true'
@@ -240,7 +240,7 @@ jobs:
             "${service_url}/api/health")"
           printf '%s' "$health" | python3 -m validation.health_response
 
-      - name: Verify unauthenticated chat is rejected before provider access
+      - name: Verify public chat scope rejection without provider access
         if: inputs.source_sha == '' || steps.final_freshness.outputs.deploy == 'true'
         run: |
           set -euo pipefail
@@ -251,10 +251,10 @@ jobs:
           status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
             --max-time 15 \
             --header 'Content-Type: application/json' \
-            --data '{"message":"Deployment access-protection check."}' \
+            --data '{"message":"What is the current exchange rate between USD and EUR?"}' \
             "${service_url}/api/research/chat")"
-          if [[ "$status" != "401" ]]; then
-            printf 'Unauthenticated chat returned HTTP %s; expected 401. Response: ' "$status" >&2
+          if [[ "$status" != "200" ]]; then
+            printf 'Public chat scope probe returned HTTP %s; expected 200. Response: ' "$status" >&2
             cat "$response_file" >&2
             exit 1
           fi
@@ -264,6 +264,10 @@ jobs:
 
           with open(sys.argv[1], encoding="utf-8") as response_file:
               payload = json.load(response_file)
-          if payload.get("detail") != "A valid assistant access code is required.":
-              raise SystemExit("Unauthenticated chat did not return the expected access-control response.")
+          expected = (
+              "I am the QIAL AI Research Assistant. I can help you explore QIAL research data, "
+              "biomedical imaging, and associated scientific records."
+          )
+          if payload.get("answer") != expected:
+              raise SystemExit("The public scope probe returned an unexpected response.")
           PY

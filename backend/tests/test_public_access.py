@@ -18,9 +18,10 @@ class _FakeAssistant:
         return ChatResponse(answer="Verified response.", conversation_id="test-id")
 
 
-def test_chat_requires_access_code_and_enforces_daily_limit(monkeypatch) -> None:
+def test_chat_is_public_without_an_access_code_and_enforces_daily_limit(
+    monkeypatch,
+) -> None:
     settings = AppSettings(
-        assistant_access_token="test-access-code-that-is-long-enough",
         chat_requests_per_minute=5,
         daily_chat_request_limit=2,
     )
@@ -35,63 +36,33 @@ def test_chat_requires_access_code_and_enforces_daily_limit(monkeypatch) -> None
     client = TestClient(main_module.app)
 
     health = client.get("/api/health").json()
-    assert health["assistant_access_required"] is True
-    assert health["assistant_access_configured"] is True
-    unauthorized = client.post(
+    assert health["assistant_access_required"] is False
+    first = client.post(
         "/api/research/chat",
         json={"message": "Summarize the available MRI records."},
     )
-    authorized = client.post(
+    second = client.post(
         "/api/research/chat",
-        headers={"Authorization": "Bearer test-access-code-that-is-long-enough"},
         json={"message": "Summarize the available MRI records."},
     )
     over_limit = client.post(
         "/api/research/chat",
-        headers={"Authorization": "Bearer test-access-code-that-is-long-enough"},
         json={"message": "Summarize the available MRI records."},
     )
 
-    assert unauthorized.status_code == 401
-    assert assistant.calls == 1
-    assert authorized.status_code == 200
-    assert authorized.json()["answer"] == "Verified response."
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert assistant.calls == 2
     assert over_limit.status_code == 429
     assert over_limit.json()["detail"] == "The assistant has reached its daily request limit."
 
 
-def test_short_access_code_fails_closed_before_provider_access(monkeypatch) -> None:
+def test_chat_rate_limit_applies_to_public_requests(monkeypatch) -> None:
     assistant = _FakeAssistant()
     monkeypatch.setattr(
         main_module,
         "settings",
         AppSettings(
-            assistant_access_token="too-short",
-            require_assistant_access=True,
-        ),
-    )
-    monkeypatch.setattr(main_module.app.state, "assistant", assistant)
-    client = TestClient(main_module.app)
-
-    response = client.post(
-        "/api/research/chat",
-        headers={"Authorization": "Bearer too-short"},
-        json={"message": "Read the research records."},
-    )
-
-    assert response.status_code == 503
-    assert response.json()["detail"] == "Assistant access is not configured."
-    assert assistant.calls == 0
-
-
-def test_chat_rate_limit_applies_to_unauthorized_access_attempts(monkeypatch) -> None:
-    assistant = _FakeAssistant()
-    monkeypatch.setattr(
-        main_module,
-        "settings",
-        AppSettings(
-            assistant_access_token="a" * 32,
-            require_assistant_access=True,
             chat_requests_per_minute=1,
             daily_chat_request_limit=10,
         ),
@@ -104,21 +75,19 @@ def test_chat_rate_limit_applies_to_unauthorized_access_attempts(monkeypatch) ->
     )
     client = TestClient(main_module.app)
 
-    unauthorized = client.post(
+    first = client.post(
         "/api/research/chat",
-        headers={"Authorization": "Bearer wrong-code"},
         json={"message": "Read the research records."},
     )
     rate_limited = client.post(
         "/api/research/chat",
-        headers={"Authorization": "Bearer wrong-code"},
         json={"message": "Read the research records."},
     )
 
-    assert unauthorized.status_code == 401
+    assert first.status_code == 200
     assert rate_limited.status_code == 429
     assert rate_limited.headers["Retry-After"] == "60"
-    assert assistant.calls == 0
+    assert assistant.calls == 1
 
 
 def test_chat_cors_preflight_allows_only_configured_frontend_origin() -> None:
@@ -131,7 +100,7 @@ def test_chat_cors_preflight_allows_only_configured_frontend_origin() -> None:
         headers={
             "Origin": allowed_origin,
             "Access-Control-Request-Method": "POST",
-            "Access-Control-Request-Headers": "authorization,content-type",
+            "Access-Control-Request-Headers": "content-type",
         },
     )
     denied = client.options(
@@ -139,37 +108,15 @@ def test_chat_cors_preflight_allows_only_configured_frontend_origin() -> None:
         headers={
             "Origin": "https://unapproved.example",
             "Access-Control-Request-Method": "POST",
-            "Access-Control-Request-Headers": "authorization,content-type",
+            "Access-Control-Request-Headers": "content-type",
         },
     )
 
     assert allowed.status_code == 200
     assert allowed.headers["access-control-allow-origin"] == allowed_origin
-    assert "authorization" in allowed.headers["access-control-allow-headers"].lower()
+    assert "content-type" in allowed.headers["access-control-allow-headers"].lower()
+    assert "authorization" not in allowed.headers["access-control-allow-headers"].lower()
     assert "access-control-allow-origin" not in denied.headers
-
-
-def test_chat_fails_closed_when_access_is_required_but_unconfigured(
-    monkeypatch,
-) -> None:
-    monkeypatch.setattr(
-        main_module,
-        "settings",
-        AppSettings(require_assistant_access=True),
-    )
-    client = TestClient(main_module.app)
-
-    health = client.get("/api/health").json()
-    assert health["assistant_access_required"] is True
-    assert health["assistant_access_configured"] is False
-
-    response = client.post(
-        "/api/research/chat",
-        json={"message": "Summarize the available MRI records."},
-    )
-
-    assert response.status_code == 503
-    assert response.json()["detail"] == "Assistant access is not configured."
 
 
 def test_streaming_post_body_is_limited_without_content_length() -> None:

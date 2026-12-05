@@ -76,7 +76,6 @@ trap 'exit 143' TERM
 openai_api_key="$(synthetic_secret)"
 neo4j_username="$(synthetic_secret)"
 neo4j_password="$(synthetic_secret)"
-assistant_access_token="$(synthetic_secret)"
 
 cat > "$ENV_FILE" <<EOF
 VITE_SUPABASE_URL=https://ci.invalid
@@ -86,8 +85,6 @@ OPENAI_MODEL=gpt-5.4-mini
 NEO4J_URI=neo4j+s://synthetic.example.invalid
 NEO4J_USERNAME=${neo4j_username}
 NEO4J_PASSWORD=${neo4j_password}
-QIAL_REQUIRE_ASSISTANT_ACCESS=true
-QIAL_ASSISTANT_ACCESS_TOKEN=${assistant_access_token}
 QIAL_ALLOWED_ORIGINS=http://127.0.0.1:${FRONTEND_PORT}
 QIAL_FRONTEND_PORT=${FRONTEND_PORT}
 QIAL_CHAT_REQUESTS_PER_MINUTE=5
@@ -151,15 +148,29 @@ health="$(curl --silent --show-error --fail --max-time 5 \
   "http://127.0.0.1:${FRONTEND_PORT}/api/health")"
 printf '%s' "$health" | python3 -m validation.health_response
 
+chat_response="$TEMP_DIR/public-chat.json"
 chat_status="$(curl --silent --show-error --max-time 5 \
-  --output /dev/null --write-out '%{http_code}' \
+  --output "$chat_response" --write-out '%{http_code}' \
   --request POST "http://127.0.0.1:${FRONTEND_PORT}/api/research/chat" \
   --header 'Content-Type: application/json' \
-  --data '{"message":"CI smoke test; do not answer","history":[]}' )"
-if [[ "$chat_status" != "401" ]]; then
-  printf 'FAIL: unauthenticated synthetic assistant request returned HTTP %s, expected 401.\n' "$chat_status" >&2
+  --data '{"message":"What is the current exchange rate between USD and EUR?","history":[]}' )"
+if [[ "$chat_status" != "200" ]]; then
+  printf 'FAIL: public synthetic assistant request returned HTTP %s, expected 200.\n' "$chat_status" >&2
   exit 1
 fi
+python3 - "$chat_response" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as response_file:
+    payload = json.load(response_file)
+expected = (
+    "I am the QIAL AI Research Assistant. I can help you explore QIAL research data, "
+    "biomedical imaging, and associated scientific records."
+)
+if payload.get("answer") != expected:
+    raise SystemExit("FAIL: public Assistant returned an unexpected scope response.")
+PY
 
 make security-check
 "${COMPOSE[@]}" down --volumes --rmi local --remove-orphans

@@ -6104,8 +6104,7 @@ select:focus-visible {
   border-top-color: #e1e3ef;
   color: #176f59;
 }
-.assistant-welcome .assistant-hosted-notice,
-.assistant-access-notice {
+.assistant-welcome .assistant-hosted-notice {
   padding: 10px 12px;
   border-left: 3px solid var(--cyan);
   border-radius: 0 5px 5px 0;
@@ -6270,14 +6269,12 @@ select:focus-visible {
   border-top-color: #e1e2ee;
   background: #f6f7fb;
 }
-.assistant-panel .assistant-composer textarea,
-.assistant-panel .assistant-access-code input {
+.assistant-panel .assistant-composer textarea {
   border-color: #c9cddd;
   background: var(--white);
   color: var(--ink);
 }
-.assistant-panel .assistant-composer textarea::placeholder,
-.assistant-panel .assistant-access-code input::placeholder {
+.assistant-panel .assistant-composer textarea::placeholder {
   color: var(--muted);
   opacity: 1;
 }
@@ -6286,27 +6283,6 @@ select:focus-visible {
   background: #f0f1f6;
   color: var(--muted);
   opacity: 1;
-}
-.assistant-panel .assistant-access-code {
-  display: grid;
-  gap: 5px;
-  color: var(--deep-indigo);
-  font-size: 10px;
-  font-weight: 650;
-}
-.assistant-panel .assistant-access-code input {
-  width: 100%;
-  min-height: 38px;
-  padding: 8px 10px;
-  border: 1px solid #c9cddd;
-  border-radius: var(--radius-sm);
-  font: inherit;
-  font-size: 12px;
-}
-.assistant-access-notice {
-  margin-top: 12px;
-  font-size: 11px;
-  line-height: 1.55;
 }
 .assistant-panel .assistant-composer-footer > span {
   color: var(--muted);

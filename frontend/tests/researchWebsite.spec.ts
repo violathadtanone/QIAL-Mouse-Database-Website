@@ -211,7 +211,6 @@ test('assistant renders a mocked response with markdown, counts, and record meta
       json: {
         status: 'ok',
         assistant_access_required: false,
-        assistant_access_configured: true,
         providers: {
           openai_configured: true,
           neo4j_configured: true,
