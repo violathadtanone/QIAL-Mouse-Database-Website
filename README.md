@@ -29,7 +29,7 @@ The project focuses on:
 
 ## Project Deliverables
 
-- [Final Project Report](https://github.com/violathadtanone/QIAL-Mouse-Database-Website/blob/main/docs/IDS%20706%20-%20Final%20Project%20Documentation.pdf)
+- [Final Project Documentation](https://github.com/violathadtanone/QIAL-Mouse-Database-Website/blob/main/docs/IDS%20706%20-%20Final%20Project%20Documentation.pdf)
 - [QIAL Research Website](https://violathadtanone.github.io/QIAL-Mouse-Database-Website/)
 - [Video Walkthrough](https://youtu.be/RnqEgk8sqIg)
 
