@@ -1,137 +1,438 @@
-[![CI](https://github.com/violathadtanone/QIAL-Mouse-Database-Website/actions/workflows/ci.yml/badge.svg)](https://github.com/violathadtanone/QIAL-Mouse-Database-Website/actions/workflows/ci.yml)
+![Node.js](https://img.shields.io/badge/Node.js-22%2B-43853D?logo=node.js&logoColor=white)
+![React](https://img.shields.io/badge/React-TypeScript-087EA4?logo=react&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Supabase-336791?logo=postgresql&logoColor=white)
+![Airflow](https://img.shields.io/badge/Airflow-2.10.5-017CEE?logo=apacheairflow&logoColor=white)
 
-# QIAL-DB Reimagined
+![Docker](https://img.shields.io/badge/Docker-Enabled-2496ED?logo=docker&logoColor=white)
+[![CI](https://github.com/violathadtanone/QIAL-Mouse-Database-Website/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/violathadtanone/QIAL-Mouse-Database-Website/actions/workflows/ci.yml)
+[![GitHub Pages](https://github.com/violathadtanone/QIAL-Mouse-Database-Website/actions/workflows/deploy-github-pages.yml/badge.svg)](https://violathadtanone.github.io/QIAL-Mouse-Database-Website/)
 
-## 1. Project Overview
 
-QIAL-DB Reimagined is an individual academic data-engineering project that modernizes a research database developed by Duke University's Quantitative Imaging and Analysis Lab (QIAL). The platform addresses the challenge of making small-animal research data—relational animal and study records, behavioral and anatomical measurements, and large imaging files—accessible through reproducible processing and a research-focused interface.
+# Quantitative Imaging and Analysis  Reimagined: Modernizing Biomedical Imaging Platform
 
-The project combines a bounded, repeatable data pipeline with a database explorer, imaging tools, analysis views, and a constrained research assistant. It is a proof of concept for academic research and education, not a replacement for the QIAL laboratory website or a clinical/diagnostic system.
+## Project Overview
 
-## 2. Data Sources and Key Components
+The Quantitative Imaging and Analysis Lab (QIAL) at Duke University developed a biomedical imaging platform to share MRI scans and associated scientific data from genetically modified mouse studies for research and educational purposes.
 
-- **Recovered research records:** Historical PostgreSQL data is available through Supabase. The reviewed snapshot contains 13 queried tables, including 1,307 Animal rows, 1,167 Image rows, and 36,852 Metadata rows. Metadata Chunks is a deterministic sample. An owner-reviewed live catalog audit confirmed SELECT-only API roles and RLS on all 15 research tables.
-- **Imaging:** Google Cloud Storage (GCS) holds original NIfTI files and precomputed imaging/segmentation data. The curated prototype covers 46 imaging sources; the analytical pipeline inspected at most three original NIfTI files.
-- **Data engineering:** Python extraction and validation, Polars transformations, 13 snapshot-based SQL analyses, NiBabel inspection, and exploratory PCA produce Parquet datasets and compact website artifacts.
-- **Orchestration and graph:** A manually triggered, cache-aware Apache Airflow DAG coordinates validation, transformation, and publication. Idempotent graph ingestion builds a Neo4j graph (2,837 nodes; 49,221 relationships); AuraDB Free credentials remain database-write-capable, so bounded read-only behavior is enforced by the application.
-- **Research application:** The React/Vite website reads reviewed relational data directly from Supabase, accesses imaging from GCS, displays precomputed analysis, and provides Neuroglancer, CSV/NIfTI access, and a bounded FastAPI AI Research Assistant.
+Following reported issues with its previous hosting infrastructure, the original website became unavailable, creating an opportunity to restore research data access and modernize the platform.
 
-## 3. System Architecture and Technology Stack
+QIAL-DB Reimagined is a proof of concept developed as an individual academic project for IDS 706: Data Engineering at Duke University's Master in Interdisciplinary Data Science (MIDS) program.
 
-```mermaid
-flowchart LR
-  PG["Historical PostgreSQL backup"] -. restored in earlier work .-> S["Supabase relational store"]
-  S -->|direct public reads| UI["React/Vite research website"]
-  S -->|repeatable extraction| X["Supabase extraction"]
-  G["Google Cloud Storage<br/>NIfTI and precomputed volumes"] --> M["GCS metadata snapshot"]
-  G -->|at most three files| I["Bounded NIfTI inspection"]
-  X --> R["Raw relational source snapshots"]
-  M --> R
-  I --> R
-  R --> V["Validation and transformation"]
-  V --> D["Processed Parquet datasets"]
-  V --> J["Compact website JSON artifacts"]
-  D --> P["Validated artifact publication"]
-  J --> P
-  P -->|published outputs| UI
-  G -->|remote viewing and downloads| UI
-  D --> GI["Separate graph-ingestion execution"]
-  M --> GI
-  GI --> N["Neo4j"]
-  A["Manual Apache Airflow DAG<br/>(orchestration/control)"] -.-> X
-  A -.-> M
-  A -.-> I
-  A -.-> V
-  A -.-> P
-  UI -->|assistant requests only| API["FastAPI bounded retrieval API"]
-  API --> S
-  API --> N
-  API --> J
-  API --> L["OpenAI API"]
-```
+The project focuses on:
 
-The frontend's Supabase and GCS connections are direct; the FastAPI backend serves the Assistant and retrieves only through allowlisted, bounded tools and approved artifacts. The Airflow DAG is manual and can reuse local caches. Docker Compose supports local development. GitHub Pages now supports a frontend-only artifact deployment; no deployment of the latest implementation is yet verified. Hosted Assistant deployment remains separately gated.
+- Recovering existing biomedical research data and developing reproducible data engineering pipelines.
+- Modernizing the research website with interactive imaging visualization and AI-assisted research discovery.
+- Establishing a reliable and maintainable platform through orchestration, containerization, CI/CD, and automated testing.
+- Incorporating researcher feedback to guide future development.
 
-| Technology | Purpose |
+**[Explore the QIAL-DB Research Website](https://violathadtanone.github.io/QIAL-Mouse-Database-Website/)**
+
+![Modernized QIAL Website](images/website_interface.png)
+
+QIAL-Mouse-Database-Website/
+├── .github/
+│   └── workflows/                   # Automated testing, CI/CD, and deployment
+├── airflow/                         # Data pipeline orchestration
+│   ├── dags/                        # Airflow workflows and task dependencies
+│   ├── Dockerfile                   # Airflow container configuration
+│   └── requirements.txt             # Airflow dependencies
+├── backend/                         # Backend API and AI Research Assistant
+│   ├── app/                         # FastAPI, Neo4j, and RAG retrieval services
+│   ├── tests/                       # Backend and API tests
+│   └── Dockerfile                   # Backend container configuration
+├── docs/                            # Supporting project documentation
+│   └── deployment-security-runbook.md
+├── frontend/                        # Modernized QIAL research website
+│   ├── public/                      # Static assets and published analytical outputs
+│   ├── src/                         # React/TypeScript application and visualization
+│   ├── tests/                       # Playwright browser and integration tests
+│   ├── Dockerfile                   # Frontend container configuration
+│   ├── package.json                 # Frontend dependencies and commands
+│   └── package-lock.json            # Reproducible dependency installation
+├── images/                          # Architecture diagrams and project screenshots
+├── python/                          # Research data engineering and analysis
+│   ├── qial_pipeline/               # Ingestion, transformation, validation, and graph ingestion
+│   ├── tests/                       # Data pipeline and analytical tests
+│   ├── notebooks/                   # Exploratory analysis and PCA
+│   └── pyproject.toml               # Python package and dependency configuration
+├── sql/                             # Reusable research data queries
+├── validation/                      # Repository security and system integration checks
+├── .dockerignore                    # Docker build exclusions
+├── .env.example                     # Environment configuration template
+├── .gitignore                       # Git exclusions and local file protection
+├── compose.yaml                     # Multi-container application orchestration
+├── Makefile                         # Standardized setup, execution, and testing commands
+├── README.md                        # Project overview and setup instructions
+└── requirements.txt                 # Python dependency installation
+<br><br>
+
+## Research Data and Sources
+
+The project integrates two primary data sources:
+
+- **PostgreSQL / Supabase:** Historical research records recovered from the original QIAL-DB database.
+- **Google Cloud Storage (GCS):** Biomedical imaging files in NIfTI format and preprocessed imaging and segmentation data.
+
+The recovered database contains 15 research tables covering multiple types of scientific data.
+
+| Research Data | Records |
+|---|---:|
+| Animal characteristics | 1,307 |
+| Study memberships | 2,391 |
+| Biomedical imaging and segmentation | 1,167 |
+| Morris Water Maze (MWM) | 12,007 |
+| Novel Object Recognition (NOR) | 3,426 |
+| Fear Conditioning (FC) | 1,210 |
+| Regional anatomical measurements | 36,852 |
+| Differential gene expression | 22,948 |
+
+For this proof of concept, 46 imaging records were selected for interactive visualization through Neuroglancer. Original imaging files remain hosted on Google Cloud Storage to avoid unnecessary migration and duplication.
+
+![Simplified QIAL Database ERD](images/QIAL-DB%20Entity%20Relationship%20Diagram.png)
+<br><br>
+
+## System Architecture
+
+The platform adopts a modular architecture integrating existing research data, automated data processing, analytical outputs, intelligent retrieval, and the modernized research website.
+
+![QIAL-DB System Architecture](images/QIAL-DB%20Research%20Architecture%20Pipeline.png)
+
+The architecture consists of four key layers:
+
+- **Data Sources:** Supabase and Google Cloud Storage.
+- **Data Engineering:** Python, SQL, Polars, NiBabel, and Apache Airflow.
+- **Data Products and Intelligent Retrieval:** Parquet, JSON, Neo4j, FastAPI, and OpenAI.
+- **Research Platform:** React, interactive Neuroglancer visualization, analytical dashboards, and AI-assisted research discovery.
+
+Docker and GitHub Actions provide the supporting infrastructure for reproducible development, testing, and deployment.
+
+The research website accesses Supabase and GCS directly, while FastAPI supports AI-assisted retrieval from the relational database, knowledge graph, and analytical outputs.
+
+## Technology Stack
+
+| Component | Technology |
 |---|---|
-| Supabase/PostgreSQL and Google Cloud Storage | Relational records and remote imaging objects |
-| Python, Polars, SQL, NiBabel, scikit-learn | Extraction, transformation, validation, imaging inspection, and exploratory PCA |
-| Apache Airflow | Manual orchestration of the cache-aware pipeline |
-| Neo4j | Derived graph representation for bounded animal and study discovery |
-| React, TypeScript, Vite, Neuroglancer | Research browsing and interactive imaging |
-| FastAPI and OpenAI | Bounded retrieval-based research assistant |
-| Docker Compose and GitHub Actions | Reproducible local services and automated checks |
+| Database and cloud storage | PostgreSQL, Supabase, Google Cloud Storage |
+| Data engineering | Python, SQL, Polars, Parquet, JSON |
+| Imaging and analytical processing | NiBabel, Scikit-learn, Jupyter Notebook |
+| Data orchestration | Apache Airflow |
+| Knowledge graph and AI | Neo4j, FastAPI, OpenAI |
+| Research website | React, TypeScript, Vite, Neuroglancer |
+| Containerization | Docker, Docker Compose |
+| Testing and deployment | Vitest, Pytest, Playwright, GitHub Actions, GitHub Pages |
 
-## 4. Setup and Execution
+## Key Features
+
+- **Research Database:** Browse animal characteristics, study memberships, behavioral assessments, anatomical measurements, and associated imaging records.
+- **Interactive MRI Visualization:** Explore selected MRI scans and segmentation data through Neuroglancer.
+- **Data Visualization:** Access analytical dashboards, Graph Maker, and a SQL Query Workbench.
+- **Exploratory Analysis:** Examine regional anatomical variation through Principal Component Analysis (PCA).
+- **AI Research Assistant:** Discover relevant research records through natural language queries using retrieval-augmented generation (RAG).
+
+![Neuroglancer](images/neuroglancer.png)
+
+<!-- IMAGE PLACEHOLDER: AI Research Assistant example from the local prototype -->
+
+The public website operates in frontend-only mode. The AI Research Assistant is available in the configured local environment.
+
+## Data Engineering and Orchestration
+
+A Python-based pipeline extracts research records from Supabase and imaging metadata from Google Cloud Storage. SQL and Polars support data transformation, validation, and analytical processing.
+
+Apache Airflow coordinates seven sequential tasks:
+
+1. Extract or reuse research data snapshots.
+2. Validate source data and schemas.
+3. Retrieve or reuse cloud imaging metadata.
+4. Inspect or reuse bounded NIfTI imaging data.
+5. Execute Polars transformations and analysis.
+6. Validate generated datasets.
+7. Publish validated analytical outputs.
+
+![Successful Apache Airflow Pipeline Execution](images/qial-research-pipeline-run-grid.png)
+
+![Apache Airflow Artifact Publication Logs](images/qial-research-pipeline-publish-log.png)
+
+### Implementation Results
+
+| Component | Result |
+|---|---:|
+| Recovered database tables | 15 |
+| Tables included in extraction | 13 |
+| Reusable SQL queries | 13 |
+| Processed Parquet datasets | 32 |
+| Selected imaging records | 46 |
+| Original NIfTI files inspected | 3 |
+| Neo4j nodes | 2,837 |
+| Neo4j relationships | 49,221 |
+| Mice included in PCA | 111 |
+| Anatomical features included in PCA | 331 |
+| Variance explained by PC1 and PC2 | 52.91% |
+
+All seven Airflow tasks successfully completed on December 3, 2026, using existing research data and imaging caches.
+
+Data-quality validation identified 193 unmatched animal-study membership records and no duplicates across 12 reviewed candidate-key checks. These findings are documented without altering the original research records.
+
+![PCA](images/PCA_graph.png)
+<br><br>
+
+## Setup and Execution
 
 ### Prerequisites
 
-- Docker with the Compose plugin.
-- Python 3.10 or later (CI uses Python 3.12).
-- Node.js 22.12 or later and npm.
-- Approved Supabase, Neo4j, and OpenAI configuration for the full local application. Never put private credentials in frontend build variables or commit them.
+- Git, Docker, and Docker Compose
+- Python 3.10+ (Python 3.12 for Airflow)
+- Node.js 22.12+ and npm
+- Approved Supabase, Neo4j, and OpenAI configuration
 
-### Install and start locally
+### Clone and Configure
 
-```sh
+```bash
 git clone https://github.com/violathadtanone/QIAL-Mouse-Database-Website.git
 cd QIAL-Mouse-Database-Website
-cp .env.example .env.local
 
+cp .env.example .env.local
+chmod 600 .env.local
+```
+
+Populate `.env.local` with the required configuration for Supabase, Neo4j, OpenAI, and Assistant access control. Airflow configuration is optional.
+
+Private credentials must remain server-side and must not be committed to GitHub.
+
+### Install Dependencies
+
+```bash
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 npm ci --prefix frontend
+```
 
-# Configure the existing provider settings in the ignored .env.local file.
+### Run the Application with Docker
+
+```bash
+make build
 make up
 ```
 
-Make targets use the active Python virtual environment; otherwise they prefer `python/.venv` when present, then `python3`. Open <http://127.0.0.1:8080>. `make up` builds and starts the frontend and backend containers; the backend is internal to the Compose network. Stop the services with `make down`. Persistent volumes are retained.
+Access the research website at http://127.0.0.1:8080.
 
-### Tests and repository checks
+To stop the application:
 
-```sh
-make test
-make security-check
-make clean-checkout-smoke
+```bash
+make down
 ```
 
-`make test` runs frontend and Python tests. Browser checks use Playwright Chromium; install it once with `cd frontend && npx playwright install chromium`. The regular browser suite expects the local site to be running:
+### Run the Data Engineering Pipeline
 
-```sh
+Transform existing local research data:
+
+```bash
+qial-pipeline transform
+```
+
+Extract and process a new bounded research data snapshot:
+
+```bash
+qial-pipeline run
+```
+
+A fresh extraction requires approved provider configuration and may retrieve research records and selected NIfTI files. Raw and processed research caches are excluded from Git, while validated website artifacts are included.
+
+### Run Apache Airflow
+
+Airflow is optional and is not required to start the website. The verified local environment uses Python 3.12 and Apache Airflow 2.10.5.
+
+**Install and configure Airflow:**
+
+```bash
+python3.12 -m venv airflow/.venv
+source airflow/.venv/bin/activate
+
+cd airflow
+python -m pip install -r requirements.txt
+cd ..
+
+export AIRFLOW_HOME="$PWD/airflow/.airflow"
+export AIRFLOW__CORE__DAGS_FOLDER="$PWD/airflow/dags"
+```
+
+**Initialize a fresh installation only:**
+
+```bash
+airflow db migrate
+
+airflow users create \
+  --username local-admin \
+  --firstname Local \
+  --lastname Admin \
+  --role Admin \
+  --email local-admin@example.invalid \
+  --use-random-password
+```
+
+Preserve the metadata database and existing accounts when reusing an existing installation.
+
+**Prepare the research caches:**
+
+| Directory | Contents |
+|---|---|
+| `python/data/raw/` | Extracted Parquet datasets and extraction manifest |
+| `python/data/imaging/` | Imaging metadata, voxel analysis, and associated manifests |
+| `python/data/processed/` | Generated analytical outputs |
+
+Restore validated caches from an approved backup or prepare them through an authorized pipeline execution. Do not create empty placeholder datasets.
+
+**Start Airflow:**
+
+```bash
+airflow webserver --hostname 127.0.0.1 --port 8081
+```
+
+In a separate terminal, activate the Airflow environment and configure the same `AIRFLOW_HOME` and DAG directory before starting the scheduler:
+
+```bash
+airflow scheduler
+```
+
+For existing installations, check for unfinished runs before starting the scheduler to avoid unintended execution.
+
+**Execute the pipeline manually:**
+
+```bash
+airflow dags trigger qial_research_pipeline
+```
+
+Access the Airflow interface at http://127.0.0.1:8081 to review DAG execution, task states, durations, and publication logs.
+
+The DAG defaults to reusing validated caches and has no automatic schedule.
+
+An optional Docker-based Airflow environment is also provided:
+
+```bash
+make airflow-up
+make airflow-down
+```
+
+Successful pipeline execution was demonstrated using the local Python-based Airflow environment. The optional Docker-based Airflow webserver requires further operational validation.
+
+
+## Testing and CI/CD
+
+Docker and GitHub Actions support reproducible development, automated component testing, and integrated system verification.
+
+| Testing Framework | Purpose |
+|---|---|
+| Vitest | Frontend testing |
+| Pytest | Backend, pipeline, and validation testing |
+| Playwright | Browser-based integration testing |
+| Docker smoke tests | Application startup, connectivity, and system verification |
+| Repository validation | Security and runtime configuration checks |
+
+The automated test suite includes 42 frontend tests and 67 Python tests, together with browser-based and Docker integration tests using synthetic data.
+
+### Run Tests
+
+```bash
+make test
+```
+
+Run repository security validation:
+
+```bash
+make security-check
+```
+
+Install Chromium for browser testing:
+
+```bash
+npm --prefix frontend exec -- playwright install chromium
+```
+
+With the local application running:
+
+```bash
 make test-browser
 ```
 
-`make clean-checkout-smoke` builds and tests the Docker services using a private temporary environment file, an isolated Compose project, and an available loopback port. It never reads, overwrites, or removes `.env.local`; it also runs the frontend-only Pages asset and Assistant checks. It requires the frontend npm dependencies and the same Playwright Chromium installation.
+Run the isolated Docker system verification:
 
-### Pipeline and optional Airflow
+```bash
+make clean-checkout-smoke
+```
 
-After installing the Python requirements and configuring `.env.local`, `qial-pipeline transform` transforms existing local caches only. `qial-pipeline run` accesses Supabase and GCS, extracts a bounded snapshot, and may download up to three NIfTI files (each capped at 100 MiB). The CLI reads `.env.local` from the repository root itself; it does not require the file to be sourced or the command to run from a particular working directory. Review network and data-refresh effects before running `qial-pipeline run`.
+The smoke test uses synthetic configuration and isolated containers without overwriting the existing `.env.local` file.
 
-Airflow is optional and is not started by `make up`. Before `make airflow-up`, set `AIRFLOW_DB_PASSWORD`, `AIRFLOW_ADMIN_PASSWORD`, `AIRFLOW_FERNET_KEY`, and `AIRFLOW_SECRET_KEY` to values of at least 20 characters in `.env.local` or the environment. The Make target requires `python/data/raw/`, `python/data/processed/`, and `python/data/imaging/`; the raw cache must contain `extraction_manifest.json` and Parquet files for Animal, AnimalStudiesJoin, Studies, Image, MWM, NOR, FC, Metadata, Gene, DEG, Metadata Chunks, FC Component, and NOR Objects. The imaging cache must contain `metadata_manifest.json`, `prototype_cloud_metadata.parquet`, `voxel_analysis_manifest.json`, and `voxel_analysis.parquet`. Optional user/port settings default to `airflow`/`qialadmin` and port `8081`. The DAG is manual, not a scheduled refresh. Its local UI is available at <http://127.0.0.1:8081>; `make airflow-down` stops the services without deleting the metadata volume.
+### GitHub Pages Deployment
 
-For deployment and security gates, see the [deployment and security runbook](docs/deployment-security-runbook.md).
+The frontend is automatically deployed to GitHub Pages following successful CI execution on the `main` branch.
 
-## 5. Undercurrents of Data Engineering
+For initial repository configuration:
 
-1. **Scalability:** Pagination, row and imaging bounds, chunk sampling, and batched graph ingestion make resource limits explicit. Large-scale throughput and concurrent-user capacity have not been benchmarked.
-2. **Modularity:** Extraction, schemas, transformation, SQL, imaging inspection, graph ingestion, orchestration, API, and UI are separate components.
-3. **Reusability:** Versioned Parquet/JSON outputs, standalone SQL files, a CLI, Docker Compose, and an idempotent graph import support reuse. Snapshot outputs are not automatically refreshed in production.
-4. **Observability:** Manifests, row counts, hashes, task logs, API health checks, and CI results expose key processing and service status. There is no configured production metrics/alerting system.
-5. **Data governance:** Reviewed source columns, explicit sampling, provenance, source semantics, and data-quality checks are documented. Live audit confirmed RLS and SELECT-only privileges for current API roles; future table defaults and GraphQL exposure still require review. Supabase Security Advisor was unavailable.
-6. **Reliability:** Pipeline validation, cache checks, bounded retries, staged publication with rollback, deterministic tests, and Docker smoke testing reduce failure risk. They do not constitute a production availability guarantee.
-7. **Efficiency:** Cache reuse, deterministic sampling, Polars processing, bounded NIfTI access, and compact website artifacts reduce repeated work and data transfer. No formal performance benchmark is claimed.
-8. **Security:** Supabase's existing research tables enforce read-only API access through verified grants and RLS. Secrets remain server-side, Assistant tools are allowlisted, and request caps are per process. Neo4j AuraDB Free credentials remain write-capable at the database layer; CORS and the Assistant access code do not replace Cloud Run IAM or verified provider spend controls.
+- In GitHub repository settings, select GitHub Actions as the GitHub Pages deployment source.
+- Configure the following repository Actions variables:
+  - `SUPABASE_URL`
+  - `SUPABASE_PUBLISHABLE_KEY`
+- Push approved changes to the `main` branch.
+- Verify successful CI and GitHub Pages deployment under the Actions tab.
 
-**Accessibility note:** White text on the retained cyan call-to-action background measures 2.28:1 contrast, below the WCAG AA requirement for normal text.
+Manual frontend deployment is also supported through the GitHub Pages deployment workflow using `publish: true` and `frontend-only` mode.
 
-## 6. Project Links and References
+Public deployment requires authorization to publish the associated research data and analytical artifacts.
 
-- **Repository:** [violathadtanone/QIAL-Mouse-Database-Website](https://github.com/violathadtanone/QIAL-Mouse-Database-Website)
-- **Published demonstration:** [GitHub Pages preview](https://violathadtanone.github.io/QIAL-Mouse-Database-Website/). This is an earlier preview, not the latest `main` implementation; artifact-based publishing is configured but has not completed a replacement deployment. Frontend-only mode does not require the hosted Assistant.
-- **Laboratory:** [Duke Quantitative Imaging and Analysis Lab](https://sites.duke.edu/qial/)
-- **Scientific context:** Badea et al., *An Image Centric Database for Small Animal Models*, manuscript supplied to the project as `qialdb011426.docx`. Historical capabilities in the manuscript are not assumed to be available in the recovered snapshot.
-- **Technical references:** [Polars](https://docs.pola.rs/), [Apache Airflow](https://airflow.apache.org/docs/), [NiBabel](https://nipy.org/nibabel/), [Neo4j](https://neo4j.com/docs/), [Neuroglancer](https://github.com/google/neuroglancer), and [Supabase](https://supabase.com/docs).
+The AI Research Assistant backend is managed separately. Cloud Run deployment is prepared but is not enabled for the public prototype.
 
-The project acknowledges Professor Alexandra Badea and the QIAL research community for the scientific context and supplied manuscript.
+## Undercurrents of Data Engineering
+
+The project demonstrates eight fundamental principles of data engineering.
+
+| Principle | Implementation and Examples |
+|---|---|
+| **Scalability** | Paginated extraction of 500 records per request, bounded imaging processing, batched graph ingestion, and remote imaging access support larger research datasets. |
+| **Modularity** | Extraction, transformation, analysis, orchestration, backend services, and frontend components are organized independently. |
+| **Reusability** | Reusable Python modules, 13 SQL queries, Parquet datasets, Jupyter Notebook analysis, and standardized Makefile commands support repeatable processing. |
+| **Observability** | Airflow execution histories, task logs, extraction manifests, data-quality summaries, API health checks, and GitHub Actions provide visibility into system execution. |
+| **Data Governance** | Schema validation, data provenance, documented sampling, and separation of raw and processed datasets preserve research data integrity. Unmatched records are documented rather than silently removed. |
+| **Reliability** | Automated component tests, browser integration tests, Docker health checks, runtime-path validation, and controlled artifact publication reduce processing and deployment failures. |
+| **Efficiency** | Polars, compressed Parquet storage, cache reuse, selective imaging processing, and precomputed analytical outputs reduce unnecessary computation and data transfer. |
+| **Security** | Supabase read-only API permissions, row-level security, server-side credential management, bounded AI retrieval, and repository security checks reduce security risks. Neo4j read-only retrieval is currently enforced at the application level. |
+<br><br>
+
+
+The current implementation is a proof of concept rather than a production-ready replacement for the original QIAL-DB platform.
+
+## Current Limitations
+
+- Interactive imaging visualization focuses on 46 selected records.
+- Analytical visualizations primarily utilize precomputed datasets.
+- Airflow execution is manual, and the optional Docker-based webserver requires further validation.
+- The AI Research Assistant is functional locally; public backend deployment requires additional authentication and API usage management.
+- Neo4j AuraDB Free credentials retain database-level write privileges, with read-only retrieval enforced at the application level.
+- Formal scalability benchmarking and production monitoring remain future considerations.
+
+## Phase 2 Considerations
+
+Following feedback from the professor, future development will focus on:
+
+- **Expanded imaging support:** Modality-specific Neuroglancer configurations, including material decomposition, Single Energy CT (SECT), T1, perfusion, anatomical, and diffusion maps.
+- **Interactive visualization:** On-the-fly graph generation and comparative analysis across mouse cohorts, including behavioral and volcano plots.
+- **Data enhancement:** Integration of updated behavioral and transcriptomic datasets.
+- **Data engineering:** Automated ingestion, calculation, transformation, and validation of newly supplied raw research data.
+- **Integrated scientific analysis:** Exploration of relationships across imaging, anatomical measurements, behavioral outcomes, and differential gene expression.
+<br><br>
+
+## Acknowledgments
+
+Special thanks to Professor Alexandra Badea and the Quantitative Imaging and Analysis Lab at Duke University for providing the research data, scientific context, and feedback that guided the development of the prototype.
+
+Developed as an individual academic project for IDS 706: Data Engineering, Duke University.
+
+## Documentation
+
+The final project report provides a comprehensive overview of the
+research background, system architecture, data engineering implementation,
+testing results, and Phase 2 considerations.
+
+- [Final Project Report](INSERT_FILE_PATH)
+- [Deployment and Security Runbook](docs/deployment-security-runbook.md)
