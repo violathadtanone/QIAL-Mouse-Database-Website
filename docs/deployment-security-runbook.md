@@ -124,11 +124,7 @@ Request and retrieval bounds include:
 - Cloud Run is capped at one vCPU, 1 GiB memory, zero minimum and two maximum
   instances, concurrency four, and a 90-second request timeout.
 
-These controls reduce exposure but do not guarantee a total usage or spending
-cap. Configure and verify OpenAI project/key hard limits and billing alerts
-directly in the provider account; budgets and alerts may be advisory, and
-enforcement can lag. Cloud Run, Artifact Registry storage, Secret Manager,
-GitHub Actions, and provider usage may incur charges.
+These controls reduce exposure but do not guarantee a total usage or spending cap. Monitor OpenAI project usage, configure billing alerts, and verify any available provider-enforced spending limits. Cloud Run, Artifact Registry storage, Secret Manager, GitHub Actions, and provider usage may incur charges.
 
 ## GitHub Actions and Cloud Run operations
 

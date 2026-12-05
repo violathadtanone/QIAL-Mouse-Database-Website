@@ -1,4 +1,4 @@
-![Node.js](https://img.shields.io/badge/Node.js-22%2B-43853D?logo=node.js&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-22.12%2B-43853D?logo=node.js&logoColor=white)
 ![React](https://img.shields.io/badge/React-TypeScript-087EA4?logo=react&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Supabase-336791?logo=postgresql&logoColor=white)
@@ -26,7 +26,12 @@ The project focuses on:
 - Establishing a reliable and maintainable platform through orchestration, containerization, CI/CD, and automated testing.
 - Incorporating researcher feedback to guide future development.
 
-**[Explore the QIAL-DB Research Website](https://violathadtanone.github.io/QIAL-Mouse-Database-Website/)**
+
+## Project Deliverables
+
+- [Final Project Report](https://github.com/violathadtanone/QIAL-Mouse-Database-Website/blob/main/docs/IDS%20706%20-%20Final%20Project%20Documentation.pdf)
+- [QIAL Research Website](https://violathadtanone.github.io/QIAL-Mouse-Database-Website/)
+- [Video Walkthrough](https://youtu.be/RnqEgk8sqIg)
 
 ## Project Structure
 ```
@@ -456,13 +461,3 @@ Following feedback from the professor, future development will focus on:
 ## Acknowledgments
 
 Special thanks to Professor Alexandra Badea and the Quantitative Imaging and Analysis Lab at Duke University for providing the research data, scientific context, and feedback that guided the development of the prototype.
-
-Developed as an individual academic project for IDS 706: Data Engineering, Duke University.
-
-## Deriverables
-
-The final project report provides a comprehensive overview of the
-research background, system architecture, data engineering implementation,
-testing results, and Phase 2 considerations.
-
-- [Final Project Report](INSERT_FILE_PATH)
