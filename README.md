@@ -28,7 +28,6 @@ The project focuses on:
 
 **[Explore the QIAL-DB Research Website](https://violathadtanone.github.io/QIAL-Mouse-Database-Website/)**
 
-![Modernized QIAL Website](images/website_interface.png)
 ```
 QIAL-Mouse-Database-Website/
 ├── .github/
@@ -110,6 +109,7 @@ Docker and GitHub Actions provide the supporting infrastructure for reproducible
 
 The research website accesses Supabase and GCS directly, while FastAPI supports AI-assisted retrieval from the relational database, knowledge graph, and analytical outputs.
 
+
 ## Technology Stack
 
 | Component | Technology |
@@ -121,7 +121,10 @@ The research website accesses Supabase and GCS directly, while FastAPI supports 
 | Knowledge graph and AI | Neo4j, FastAPI, OpenAI |
 | Research website | React, TypeScript, Vite, Neuroglancer |
 | Containerization | Docker, Docker Compose |
-| Testing and deployment | Vitest, Pytest, Playwright, GitHub Actions, GitHub Pages |
+| Testing | Vitest, Pytest, Playwright |
+| CI/CD and hosting | GitHub Actions, GitHub Pages, Google Cloud Run |
+| Cloud infrastructure and security | Artifact Registry, Secret Manager, Workload Identity Federation |
+
 
 ## Key Features
 
@@ -129,13 +132,17 @@ The research website accesses Supabase and GCS directly, while FastAPI supports 
 - **Interactive MRI Visualization:** Explore selected MRI scans and segmentation data through Neuroglancer.
 - **Data Visualization:** Access analytical dashboards, Graph Maker, and a SQL Query Workbench.
 - **Exploratory Analysis:** Examine regional anatomical variation through Principal Component Analysis (PCA).
-- **AI Research Assistant:** Discover relevant research records through natural language queries using retrieval-augmented generation (RAG).
+- **AI Research Assistant:** Discover relevant research records through natural language queries using retrieval-augmented generation (RAG), supported by Supabase, Neo4j, and OpenAI.
+
+![Modernized QIAL Website](images/website_interface.png)
 
 ![Neuroglancer](images/neuroglancer.png)
 
-<!-- IMAGE PLACEHOLDER: AI Research Assistant example from the local prototype -->
+![AI](images/AI_assistant.png)
 
-The public website operates in frontend-only mode. The AI Research Assistant is available in the configured local environment.
+<!-- IMAGE PLACEHOLDER: Hosted AI Research Assistant -->
+
+The website is hosted on GitHub Pages, with a FastAPI backend hosted on Google Cloud Run. The AI Research Assistant is designed for public access without login, with responses restricted to QIAL research data and related scientific topics.
 
 ## Data Engineering and Orchestration
 
@@ -197,7 +204,7 @@ cp .env.example .env.local
 chmod 600 .env.local
 ```
 
-Populate `.env.local` with the required configuration for Supabase, Neo4j, OpenAI, and Assistant access control. Airflow configuration is optional.
+Populate `.env.local` with the required configuration for Supabase, Neo4j, and OpenAI using the supplied environment template. Airflow configuration is optional.
 
 Private credentials must remain server-side and must not be committed to GitHub.
 
@@ -319,70 +326,90 @@ make airflow-down
 Successful pipeline execution was demonstrated using the local Python-based Airflow environment. The optional Docker-based Airflow webserver requires further operational validation.
 
 
+
 ## Testing and CI/CD
 
-Docker and GitHub Actions support reproducible development, automated component testing, and integrated system verification.
+Docker and GitHub Actions support reproducible development, automated testing, system verification, and continuous deployment.
 
 | Testing Framework | Purpose |
 |---|---|
-| Vitest | Frontend testing |
-| Pytest | Backend, pipeline, and validation testing |
+| Vitest | Frontend component testing |
+| Pytest | Backend, data pipeline, and validation testing |
 | Playwright | Browser-based integration testing |
 | Docker smoke tests | Application startup, connectivity, and system verification |
 | Repository validation | Security and runtime configuration checks |
 
-The automated test suite includes 42 frontend tests and 67 Python tests, together with browser-based and Docker integration tests using synthetic data.
-
 ### Run Tests
+
+Run automated tests and repository security validation:
 
 ```bash
 make test
-```
-
-Run repository security validation:
-
-```bash
 make security-check
 ```
 
-Install Chromium for browser testing:
+Install Chromium and execute browser tests with the local application running:
 
 ```bash
 npm --prefix frontend exec -- playwright install chromium
-```
-
-With the local application running:
-
-```bash
 make test-browser
 ```
 
-Run the isolated Docker system verification:
+Run isolated Docker system verification:
 
 ```bash
 make clean-checkout-smoke
 ```
 
-The smoke test uses synthetic configuration and isolated containers without overwriting the existing `.env.local` file.
+System integration tests use synthetic configuration and isolated containers without overwriting the existing `.env.local` file.
 
-### GitHub Pages Deployment
+### Continuous Integration and Deployment
 
-The frontend is automatically deployed to GitHub Pages following successful CI execution on the `main` branch.
+GitHub Actions automates testing, production builds, security validation, and deployment following successful CI execution on the `main` branch.
 
-For initial repository configuration:
+- **GitHub Pages:** Hosts the React-based research website.
+- **Google Cloud Run:** Hosts the containerized FastAPI backend and AI Research Assistant.
+- **Artifact Registry:** Stores backend Docker images.
+- **Secret Manager:** Securely stores private provider credentials.
+- **Workload Identity Federation:** Enables secure authentication between GitHub Actions and Google Cloud without permanent service account keys.
 
-- In GitHub repository settings, select GitHub Actions as the GitHub Pages deployment source.
-- Configure the following repository Actions variables:
-  - `SUPABASE_URL`
-  - `SUPABASE_PUBLISHABLE_KEY`
-- Push approved changes to the `main` branch.
-- Verify successful CI and GitHub Pages deployment under the Actions tab.
+Backend deployment is triggered when relevant application code, dependencies, or deployment configurations change. Documentation-only changes do not trigger unnecessary backend deployments.
 
-Manual frontend deployment is also supported through the GitHub Pages deployment workflow using `publish: true` and `frontend-only` mode.
+### Deployment Configuration
+
+Configure GitHub Pages to use GitHub Actions as its deployment source.
+
+The following GitHub repository variables are required for the hosted frontend and backend:
+
+| Configuration | Repository Variables |
+|---|---|
+| Supabase | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` |
+| Neo4j | `NEO4J_URI`, `NEO4J_DATABASE` |
+| OpenAI | `OPENAI_MODEL` |
+| Google Cloud | `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_CLOUD_RUN_SERVICE`, `GCP_ARTIFACT_REPOSITORY` |
+| Deployment authentication | `GCP_DEPLOYER_SERVICE_ACCOUNT`, `GCP_RUNTIME_SERVICE_ACCOUNT`, `GCP_WORKLOAD_IDENTITY_PROVIDER` |
+| Frontend connectivity | `PAGES_ORIGIN`, `VITE_API_BASE_URL` |
+
+Configure the following secrets in Google Secret Manager:
+
+- `QIAL_OPENAI_API_KEY`
+- `QIAL_NEO4J_USERNAME`
+- `QIAL_NEO4J_PASSWORD`
+
+The deployment environment requires an Artifact Registry repository, dedicated deployment and runtime service accounts, appropriate IAM permissions, and a configured Workload Identity Federation provider.
+
+For the initial deployment, deploy the Cloud Run backend and configure `VITE_API_BASE_URL` with the deployed service URL followed by `/api`.
+
+Subsequent deployments are automated through GitHub Actions. Manual deployment workflows remain available when required.
+
+### Public Access and Security
+
+The research website and AI Research Assistant are designed for public access without login. The Assistant incorporates backend research scope screening, bounded retrieval tools, request limits, restricted browser origins, and server-side credential management.
+
+Cloud Run uses scale-to-zero configuration to reduce unnecessary resource consumption. Request limits are currently process-local rather than globally enforced.
 
 Public deployment requires authorization to publish the associated research data and analytical artifacts.
 
-The AI Research Assistant backend is managed separately. Cloud Run deployment is prepared but is not enabled for the public prototype.
 
 ## Undercurrents of Data Engineering
 
@@ -390,25 +417,29 @@ The project demonstrates eight fundamental principles of data engineering.
 
 | Principle | Implementation and Examples |
 |---|---|
-| **Scalability** | Paginated extraction of 500 records per request, bounded imaging processing, batched graph ingestion, and remote imaging access support larger research datasets. |
+| **Scalability** | Paginated extraction, bounded imaging processing, batched graph ingestion, remote imaging access, and Cloud Run autoscaling support larger workloads. |
 | **Modularity** | Extraction, transformation, analysis, orchestration, backend services, and frontend components are organized independently. |
 | **Reusability** | Reusable Python modules, 13 SQL queries, Parquet datasets, Jupyter Notebook analysis, and standardized Makefile commands support repeatable processing. |
 | **Observability** | Airflow execution histories, task logs, extraction manifests, data-quality summaries, API health checks, and GitHub Actions provide visibility into system execution. |
 | **Data Governance** | Schema validation, data provenance, documented sampling, and separation of raw and processed datasets preserve research data integrity. Unmatched records are documented rather than silently removed. |
-| **Reliability** | Automated component tests, browser integration tests, Docker health checks, runtime-path validation, and controlled artifact publication reduce processing and deployment failures. |
-| **Efficiency** | Polars, compressed Parquet storage, cache reuse, selective imaging processing, and precomputed analytical outputs reduce unnecessary computation and data transfer. |
-| **Security** | Supabase read-only API permissions, row-level security, server-side credential management, bounded AI retrieval, and repository security checks reduce security risks. Neo4j read-only retrieval is currently enforced at the application level. |
+| **Reliability** | Automated component and system testing, Docker health checks, controlled artifact publication, and CI-gated deployment reduce processing and deployment failures. |
+| **Efficiency** | Polars, compressed Parquet storage, cache reuse, selective imaging processing, precomputed outputs, and Cloud Run scale-to-zero minimize unnecessary resource consumption. |
+| **Security** | Supabase read-only permissions, row-level security, Google Secret Manager, Workload Identity Federation, bounded AI retrieval, research scope restrictions, and automated repository checks reduce security risks. Neo4j read-only retrieval is enforced at the application level. |
+
 <br><br>
 
 
 The current implementation is a proof of concept rather than a production-ready replacement for the original QIAL-DB platform.
 
+
 ## Current Limitations
+
+The current implementation is a proof of concept rather than a production-ready replacement for the original QIAL-DB platform.
 
 - Interactive imaging visualization focuses on 46 selected records.
 - Analytical visualizations primarily utilize precomputed datasets.
 - Airflow execution is manual, and the optional Docker-based webserver requires further validation.
-- The AI Research Assistant is functional locally; public backend deployment requires additional authentication and API usage management.
+- The public AI Research Assistant is restricted to QIAL-related research topics. Scope screening and request limits reduce misuse but do not provide a guaranteed global usage or spending cap.
 - Neo4j AuraDB Free credentials retain database-level write privileges, with read-only retrieval enforced at the application level.
 - Formal scalability benchmarking and production monitoring remain future considerations.
 
