@@ -17,7 +17,7 @@ on:
           - hosted-api
         default: frontend-only
   workflow_run:
-    workflows: ["CI"]
+    workflows: ["CI — Build, Test & Validate"]
     types: [completed]
     branches: [main]
 
@@ -57,8 +57,8 @@ jobs:
 
       - name: Validate approved public build configuration
         env:
-          ASSISTANT_MODE: ${{ inputs.assistant_mode || 'frontend-only' }}
-          VITE_API_BASE_URL: ${{ inputs.assistant_mode == 'hosted-api' && vars.VITE_API_BASE_URL || '' }}
+          ASSISTANT_MODE: ${{ inputs.assistant_mode || (github.event_name == 'workflow_run' && vars.VITE_API_BASE_URL != '' && 'hosted-api') || 'frontend-only' }}
+          VITE_API_BASE_URL: ${{ (inputs.assistant_mode == 'hosted-api' || github.event_name == 'workflow_run') && vars.VITE_API_BASE_URL || '' }}
           VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
           QIAL_GITHUB_PAGES: "true"
@@ -80,7 +80,7 @@ jobs:
       - name: Build static frontend
         env:
           QIAL_GITHUB_PAGES: "true"
-          VITE_API_BASE_URL: ${{ inputs.assistant_mode == 'hosted-api' && vars.VITE_API_BASE_URL || '' }}
+          VITE_API_BASE_URL: ${{ (inputs.assistant_mode == 'hosted-api' || github.event_name == 'workflow_run') && vars.VITE_API_BASE_URL || '' }}
           VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
         run: |

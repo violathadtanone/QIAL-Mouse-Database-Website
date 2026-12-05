@@ -421,7 +421,9 @@ describe('global research assistant panel', () => {
       await screen.findByRole('alert', {
         name: '',
       }),
-    ).toHaveTextContent('Check the connection or try a narrower question.')
+    ).toHaveTextContent(
+      'The research request failed (HTTP 503). The service is temporarily unavailable. Check the connection or try a narrower question.',
+    )
     expect(
       screen.getByRole('article', { name: 'Assistant response' }),
     ).toHaveTextContent('HTTP 503')
@@ -464,7 +466,7 @@ describe('global research assistant panel', () => {
         screen.getByRole('article', { name: 'Assistant response' }),
       ).toHaveTextContent('The research request timed out.')
       expect(screen.getByRole('alert')).toHaveTextContent(
-        'Check the connection or try a narrower question.',
+        'The research request timed out. Please try again or narrow the question. Check the connection or try a narrower question.',
       )
       expect(
         screen.queryByText('Searching research data...'),
@@ -621,6 +623,11 @@ describe('global research assistant panel', () => {
               status: 'ok',
               assistant_access_required: true,
               assistant_access_configured: true,
+              providers: {
+                openai_configured: true,
+                neo4j_configured: true,
+                supabase_publishable_key_configured: true,
+              },
             }),
             { headers: { 'Content-Type': 'application/json' } },
           )
@@ -638,6 +645,7 @@ describe('global research assistant panel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'AI Assistant' }))
 
     const accessCode = await screen.findByLabelText('Research access code')
+    expect(await screen.findByText('Access code required')).toBeInTheDocument()
     const sendButton = screen.getByRole('button', { name: 'Send' })
     expect(sendButton).toBeDisabled()
     fireEvent.change(accessCode, { target: { value: 'temporary-code' } })
@@ -657,5 +665,56 @@ describe('global research assistant panel', () => {
     const headers = new Headers(chatOptions[0]?.headers)
     expect(headers.get('Authorization')).toBe('Bearer temporary-code')
     expect(String(chatOptions[0]?.body)).not.toContain('temporary-code')
+  })
+
+  it('explains rejected access codes without including them in the error', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith('/health')) {
+        return new Response(
+          JSON.stringify({
+            status: 'ok',
+            assistant_access_required: true,
+            assistant_access_configured: true,
+            providers: {
+              openai_configured: true,
+              neo4j_configured: true,
+              supabase_publishable_key_configured: true,
+            },
+          }),
+          { headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(
+        JSON.stringify({
+          detail: 'A valid assistant access code is required.',
+        }),
+        { status: 401, headers: { 'Content-Type': 'application/json' } },
+      )
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    renderSite()
+    fireEvent.click(screen.getByRole('button', { name: 'AI Assistant' }))
+    fireEvent.change(await screen.findByLabelText('Research access code'), {
+      target: { value: 'incorrect-temporary-code' },
+    })
+    const message = screen.getByRole('textbox', {
+      name: 'Ask about QIAL-DB data',
+    })
+    fireEvent.change(message, {
+      target: { value: 'Find available MRI records' },
+    })
+    fireEvent.submit(message.closest('form')!)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The research access code was not accepted. Check the code and try again.',
+    )
+    expect(
+      screen.getByRole('article', { name: 'Assistant response' }),
+    ).toHaveTextContent(
+      'The research access code was not accepted. Check the code and try again.',
+    )
+    expect(screen.getByRole('alert')).not.toHaveTextContent(
+      'incorrect-temporary-code',
+    )
   })
 })

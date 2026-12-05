@@ -475,6 +475,11 @@ export function Assistant({
         )
       }
       if (!response.ok) {
+        if (response.status === 401) {
+          throw new Error(
+            'The research access code was not accepted. Check the code and try again.',
+          )
+        }
         const detail =
           typeof payload === 'object' &&
           payload !== null &&
@@ -540,13 +545,18 @@ export function Assistant({
     }
   }
 
-  const apiStatusText = {
-    checking: 'Connecting...',
-    available: 'Chat available',
-    'providers-unconfigured': 'Chat unavailable',
-    unavailable: 'Chat unavailable',
-    'not-configured': 'Chat unavailable',
-  }[apiStatus]
+  const apiStatusText =
+    apiStatus === 'available' && accessRequired
+      ? accessCode.trim()
+        ? 'Access code entered'
+        : 'Access code required'
+      : {
+          checking: 'Connecting...',
+          available: 'Chat available',
+          'providers-unconfigured': 'Chat unavailable',
+          unavailable: 'Chat unavailable',
+          'not-configured': 'Chat unavailable',
+        }[apiStatus]
 
   return (
     <aside
@@ -711,7 +721,7 @@ export function Assistant({
         )}
         {requestError && (
           <p className="assistant-request-error" role="alert">
-            Check the connection or try a narrower question.
+            {requestError} Check the connection or try a narrower question.
           </p>
         )}
         <span className="assistant-scroll-anchor" />

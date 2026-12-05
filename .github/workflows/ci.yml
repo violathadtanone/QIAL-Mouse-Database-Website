@@ -1,4 +1,4 @@
-name: CI
+name: CI — Build, Test & Validate
 
 on:
   push:
@@ -11,6 +11,7 @@ permissions:
 
 jobs:
   deterministic-and-docker-checks:
+    name: Test, build, and validate
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -39,7 +40,7 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci --prefix frontend
 
-      - name: Run deterministic tests
+      - name: Run Python, frontend, and validation tests
         run: make test
 
       - name: Build production frontend
@@ -57,6 +58,21 @@ jobs:
           grep -q '/QIAL-Mouse-Database-Website/' frontend/dist/index.html
           if grep -R -E 'OPENAI_API_KEY|NEO4J_PASSWORD|QIAL_ASSISTANT_ACCESS_TOKEN' frontend/dist; then
             printf '%s\n' 'Private provider configuration appeared in the static bundle.' >&2
+            exit 1
+          fi
+
+      - name: Verify hosted Assistant frontend build
+        env:
+          QIAL_GITHUB_PAGES: "true"
+          VITE_API_BASE_URL: https://api.ci.invalid/api
+          VITE_SUPABASE_URL: https://ci.invalid
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci
+        run: |
+          set -euo pipefail
+          npm --prefix frontend run build
+          grep -R -F 'https://api.ci.invalid/api' frontend/dist/assets
+          if grep -R -E 'OPENAI_API_KEY|NEO4J_PASSWORD|QIAL_ASSISTANT_ACCESS_TOKEN' frontend/dist; then
+            printf '%s\n' 'Private provider configuration appeared in the hosted Assistant bundle.' >&2
             exit 1
           fi
 

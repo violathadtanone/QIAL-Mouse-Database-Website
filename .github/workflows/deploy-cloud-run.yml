@@ -90,7 +90,7 @@ jobs:
           printf 'image=%s\n' "$image" >> "$GITHUB_OUTPUT"
         id: image
 
-      - name: Deploy private Cloud Run revision
+      - name: Deploy publicly reachable, application-protected Cloud Run revision
         run: |
           set -euo pipefail
           gcloud run deploy "$SERVICE" \
@@ -99,7 +99,7 @@ jobs:
             --region "$REGION" \
             --platform managed \
             --service-account "$RUNTIME_SERVICE_ACCOUNT" \
-            --no-allow-unauthenticated \
+            --allow-unauthenticated \
             --ingress all \
             --cpu 1 \
             --memory 1Gi \
@@ -114,7 +114,7 @@ jobs:
             --set-env-vars="OPENAI_MODEL=${OPENAI_MODEL},NEO4J_URI=${NEO4J_URI},NEO4J_DATABASE=${NEO4J_DATABASE},VITE_SUPABASE_URL=${SUPABASE_URL},VITE_SUPABASE_PUBLISHABLE_KEY=${SUPABASE_PUBLISHABLE_KEY},QIAL_REQUIRE_ASSISTANT_ACCESS=true,QIAL_ALLOWED_ORIGINS=${PAGES_ORIGIN},QIAL_CHAT_REQUESTS_PER_MINUTE=5,QIAL_DAILY_CHAT_REQUEST_LIMIT=20" \
             --set-secrets="OPENAI_API_KEY=QIAL_OPENAI_API_KEY:latest,NEO4J_USERNAME=QIAL_NEO4J_USERNAME:latest,NEO4J_PASSWORD=QIAL_NEO4J_PASSWORD:latest,QIAL_ASSISTANT_ACCESS_TOKEN=QIAL_ASSISTANT_ACCESS_TOKEN:latest"
 
-      - name: Verify private deployment health
+      - name: Verify Cloud Run health endpoint
         run: |
           set -euo pipefail
           service_url="$(gcloud run services describe "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --format='value(status.url)')"
