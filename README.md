@@ -29,7 +29,7 @@ The project focuses on:
 **[Explore the QIAL-DB Research Website](https://violathadtanone.github.io/QIAL-Mouse-Database-Website/)**
 
 ![Modernized QIAL Website](images/website_interface.png)
-
+```
 QIAL-Mouse-Database-Website/
 ├── .github/
 │   └── workflows/                   # Automated testing, CI/CD, and deployment
@@ -65,6 +65,7 @@ QIAL-Mouse-Database-Website/
 ├── Makefile                         # Standardized setup, execution, and testing commands
 ├── README.md                        # Project overview and setup instructions
 └── requirements.txt                 # Python dependency installation
+```
 <br><br>
 
 ## Research Data and Sources

@@ -14,9 +14,53 @@ jobs:
     name: Test, build, and validate
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      backend_changed: ${{ steps.backend_scope.outputs.changed }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect backend deployment changes
+        id: backend_scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PUSH_BEFORE: ${{ github.event.before || '' }}
+          PUSH_HEAD: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import subprocess
+
+          if os.environ["EVENT_NAME"] != "push":
+              changed_files = []
+          else:
+              before = os.environ["PUSH_BEFORE"]
+              head = os.environ["PUSH_HEAD"]
+              if not before or set(before) == {"0"}:
+                  command = ["git", "ls-tree", "-r", "--name-only", head]
+              else:
+                  command = ["git", "diff", "--name-only", before, head]
+              changed_files = subprocess.check_output(command, text=True).splitlines()
+
+          def affects_backend(path: str) -> bool:
+              return (
+                  (path.startswith("backend/") and not path.startswith("backend/tests/"))
+                  or path in {
+                      ".dockerignore",
+                      ".github/workflows/deploy-cloud-run.yml",
+                      "python/pyproject.toml",
+                  }
+                  or path.startswith("python/qial_pipeline/")
+                  or path.startswith("frontend/public/data/analysis/")
+              )
+
+          changed = any(map(affects_backend, changed_files))
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"changed={str(changed).lower()}\n")
+          print(f"Backend deployment inputs changed: {changed}")
+          PY
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -82,3 +126,18 @@ jobs:
 
       - name: Verify clean-checkout Docker configuration and repository security
         run: make clean-checkout-smoke
+
+  deploy-backend:
+    name: Deploy backend after successful CI
+    needs: deterministic-and-docker-checks
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      needs.deterministic-and-docker-checks.outputs.backend_changed == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy-cloud-run.yml
+    with:
+      deploy: true
+      source_sha: ${{ github.sha }}

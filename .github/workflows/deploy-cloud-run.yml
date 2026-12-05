@@ -1,6 +1,16 @@
 name: Deploy backend to Cloud Run
 
 on:
+  workflow_call:
+    inputs:
+      deploy:
+        description: Deploy the backend after CI has passed
+        required: true
+        type: boolean
+      source_sha:
+        description: Exact source commit that passed CI
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       deploy:
@@ -8,6 +18,15 @@ on:
         required: true
         type: boolean
         default: false
+      source_sha:
+        description: Optional exact commit to deploy; defaults to the selected ref
+        required: false
+        type: string
+        default: ""
+
+concurrency:
+  group: cloud-run-${{ github.repository }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -22,6 +41,7 @@ jobs:
       contents: read
       id-token: write
     env:
+      DEPLOY_SHA: ${{ inputs.source_sha || github.sha }}
       PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
       REGION: ${{ vars.GCP_REGION }}
       SERVICE: ${{ vars.GCP_CLOUD_RUN_SERVICE }}
@@ -38,10 +58,17 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_sha || github.sha }}
+          fetch-depth: 0
 
       - name: Validate deployment configuration
         run: |
           set -euo pipefail
+          if [[ ! "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            printf '%s\n' 'Deployment source must be a full Git commit SHA.' >&2
+            exit 1
+          fi
           for variable in PROJECT_ID REGION SERVICE ARTIFACT_REPOSITORY DEPLOYER_SERVICE_ACCOUNT RUNTIME_SERVICE_ACCOUNT WORKLOAD_IDENTITY_PROVIDER NEO4J_URI NEO4J_DATABASE SUPABASE_URL SUPABASE_PUBLISHABLE_KEY PAGES_ORIGIN OPENAI_MODEL; do
             case "$variable" in
               PROJECT_ID) value="$PROJECT_ID" ;;
@@ -68,29 +95,113 @@ jobs:
             exit 1
           fi
 
+      - name: Confirm backend inputs are current on main before build
+        id: freshness
+        if: inputs.source_sha != ''
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin refs/heads/main
+          latest_sha="$(git rev-parse FETCH_HEAD)"
+          python3 - "$DEPLOY_SHA" "$latest_sha" "$GITHUB_OUTPUT" <<'PY'
+          import subprocess
+          import sys
+
+          source_sha, latest_sha, output_path = sys.argv[1:]
+          if source_sha == latest_sha:
+              newer_files = []
+          else:
+              newer_files = subprocess.check_output(
+                  ["git", "diff", "--name-only", source_sha, latest_sha], text=True
+              ).splitlines()
+
+          def affects_backend(path: str) -> bool:
+              return (
+                  (path.startswith("backend/") and not path.startswith("backend/tests/"))
+                  or path in {
+                      ".dockerignore",
+                      ".github/workflows/deploy-cloud-run.yml",
+                      "python/pyproject.toml",
+                  }
+                  or path.startswith("python/qial_pipeline/")
+                  or path.startswith("frontend/public/data/analysis/")
+              )
+
+          deploy = not any(map(affects_backend, newer_files))
+          with open(output_path, "a", encoding="utf-8") as output:
+              output.write(f"deploy={str(deploy).lower()}\n")
+          if deploy and source_sha != latest_sha:
+              print("main advanced only outside the backend build and deployment inputs.")
+          elif not deploy:
+              print(f"Skipping stale backend commit {source_sha}; main is now {latest_sha}.")
+          PY
+
       - name: Authenticate with Workload Identity Federation
         uses: google-github-actions/auth@v3
+        if: inputs.source_sha == '' || steps.freshness.outputs.deploy == 'true'
         with:
           workload_identity_provider: ${{ env.WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ env.DEPLOYER_SERVICE_ACCOUNT }}
 
       - name: Set up Google Cloud SDK
         uses: google-github-actions/setup-gcloud@v3
+        if: inputs.source_sha == '' || steps.freshness.outputs.deploy == 'true'
         with:
           project_id: ${{ env.PROJECT_ID }}
 
       - name: Build and push backend image
+        if: inputs.source_sha == '' || steps.freshness.outputs.deploy == 'true'
         run: |
           set -euo pipefail
           registry="${REGION}-docker.pkg.dev"
-          image="${registry}/${PROJECT_ID}/${ARTIFACT_REPOSITORY}/${SERVICE}:${GITHUB_SHA}"
+          image="${registry}/${PROJECT_ID}/${ARTIFACT_REPOSITORY}/${SERVICE}:${DEPLOY_SHA}"
           gcloud auth configure-docker "$registry" --quiet
           docker build --file backend/Dockerfile --tag "$image" .
           docker push "$image"
           printf 'image=%s\n' "$image" >> "$GITHUB_OUTPUT"
         id: image
 
+      - name: Confirm backend inputs are current on main before deployment
+        id: final_freshness
+        if: inputs.source_sha != '' && steps.freshness.outputs.deploy == 'true'
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin refs/heads/main
+          latest_sha="$(git rev-parse FETCH_HEAD)"
+          python3 - "$DEPLOY_SHA" "$latest_sha" "$GITHUB_OUTPUT" <<'PY'
+          import subprocess
+          import sys
+
+          source_sha, latest_sha, output_path = sys.argv[1:]
+          if source_sha == latest_sha:
+              newer_files = []
+          else:
+              newer_files = subprocess.check_output(
+                  ["git", "diff", "--name-only", source_sha, latest_sha], text=True
+              ).splitlines()
+
+          def affects_backend(path: str) -> bool:
+              return (
+                  (path.startswith("backend/") and not path.startswith("backend/tests/"))
+                  or path in {
+                      ".dockerignore",
+                      ".github/workflows/deploy-cloud-run.yml",
+                      "python/pyproject.toml",
+                  }
+                  or path.startswith("python/qial_pipeline/")
+                  or path.startswith("frontend/public/data/analysis/")
+              )
+
+          deploy = not any(map(affects_backend, newer_files))
+          with open(output_path, "a", encoding="utf-8") as output:
+              output.write(f"deploy={str(deploy).lower()}\n")
+          if deploy and source_sha != latest_sha:
+              print("main advanced only outside the backend build and deployment inputs.")
+          elif not deploy:
+              print(f"Skipping stale backend commit {source_sha}; main is now {latest_sha}.")
+          PY
+
       - name: Deploy publicly reachable, application-protected Cloud Run revision
+        if: inputs.source_sha == '' || steps.final_freshness.outputs.deploy == 'true'
         run: |
           set -euo pipefail
           gcloud run deploy "$SERVICE" \
@@ -115,6 +226,7 @@ jobs:
             --set-secrets="OPENAI_API_KEY=QIAL_OPENAI_API_KEY:latest,NEO4J_USERNAME=QIAL_NEO4J_USERNAME:latest,NEO4J_PASSWORD=QIAL_NEO4J_PASSWORD:latest,QIAL_ASSISTANT_ACCESS_TOKEN=QIAL_ASSISTANT_ACCESS_TOKEN:latest"
 
       - name: Verify Cloud Run health endpoint
+        if: inputs.source_sha == '' || steps.final_freshness.outputs.deploy == 'true'
         run: |
           set -euo pipefail
           service_url="$(gcloud run services describe "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --format='value(status.url)')"
