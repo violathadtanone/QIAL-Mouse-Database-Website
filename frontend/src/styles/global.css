@@ -3721,6 +3721,8 @@ select:focus-visible {
   color: #176f59;
 }
 .overlay-choice {
+  display: flex;
+  align-items: center;
   min-height: 38px;
   padding: 8px 10px;
   border: 1px solid var(--line);
@@ -3728,6 +3730,14 @@ select:focus-visible {
   color: var(--muted);
   font-size: 11px;
   line-height: 1.4;
+}
+.overlay-choice-placeholder {
+  display: none;
+}
+.imaging-page .overlay-choice-placeholder {
+  display: block;
+  visibility: hidden;
+  pointer-events: none;
 }
 .overlay-choice input {
   accent-color: var(--indigo);

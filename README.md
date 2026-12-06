@@ -13,7 +13,7 @@
 
 ## Project Overview
 
-The Quantitative Imaging and Analysis Lab (QIAL) at Duke University developed a biomedical imaging platform to share MRI scans and associated scientific data from genetically modified mouse studies for research and educational purposes.
+Quantitative Imaging and Analysis Lab (QIAL) at Duke University developed a biomedical imaging platform to share MRI scans and associated scientific data from genetically modified mouse studies for research and educational purposes.
 
 Following reported issues with its previous hosting infrastructure, the original website became unavailable, creating an opportunity to restore research data access and modernize the platform.
 
@@ -29,8 +29,8 @@ The project focuses on:
 
 ## Project Deliverables
 
-- [Final Project Documentation](https://github.com/violathadtanone/QIAL-Mouse-Database-Website/blob/main/docs/IDS%20706%20-%20Final%20Project%20Documentation.pdf)
 - [QIAL Research Website](https://violathadtanone.github.io/QIAL-Mouse-Database-Website/)
+- [Final Project Documentation](https://github.com/violathadtanone/QIAL-Mouse-Database-Website/blob/main/docs/IDS%20706%20-%20Final%20Project%20Documentation.pdf)
 - [Video Walkthrough](https://youtu.be/RnqEgk8sqIg)
 
 ## Project Structure

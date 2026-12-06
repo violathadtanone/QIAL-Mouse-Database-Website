@@ -50,7 +50,7 @@ export function ImagingActions({ image, images }: { image: ImageRecord; images: 
     <p className={`availability ${metadata.isSuccess ? 'availability-ready' : ''}`} role="status">{availability}</p>
     {metadata.isError && !(metadata.error instanceof MissingCloudObject) && !(metadata.error instanceof UnusableCloudVolume) && <button className="text-button" onClick={() => void metadata.refetch()}>Retry availability check</button>}
     {original.isError && !(original.error instanceof MissingCloudObject) && <button className="text-button" onClick={() => void original.refetch()}>Retry original-file check</button>}
-    {image.label_image && !isSegmentation && <label className="overlay-choice"><input type="checkbox" checked={overlay} onChange={event => setOverlay(event.target.checked)} /> Include compatible segmentation overlay</label>}
+    {image.label_image && !isSegmentation ? <label className="overlay-choice"><input type="checkbox" checked={overlay} onChange={event => setOverlay(event.target.checked)} /> Include compatible segmentation overlay</label> : <div className="overlay-choice overlay-choice-placeholder" aria-hidden="true" />}
     <div className="scan-actions-row">
       <button className="button button-primary" disabled={!metadata.data || busy} onClick={() => void openViewer()}>{busy ? 'Preparing viewer…' : 'Open in Neuroglancer'}</button>
       {fileUrl && original.isSuccess ? <a className="button button-outline" href={fileUrl} download={filename}>{image.file_type.startsWith('nii') ? 'Download NIfTI' : 'Download Original'}</a> : <span className="small-copy" role="status">{originalMessage}</span>}

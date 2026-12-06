@@ -355,27 +355,86 @@ test('Neuroglancer action constructs a bounded imaging URL without opening the r
   ).toEqual(['N58361_fa', 'N58361_chass_symmetric3_labels'])
 })
 
-test('expanding scan information does not stretch neighboring MRI cards', async ({
+test('MRI gallery aligns overlay slots responsively without stretching expanded neighbors', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 1050 })
-  await page.goto('./#/imaging')
+  await page.goto('./#/imaging?q=N58361_fa')
   await ready(page)
   const cards = page.locator('.imaging-grid .imaging-card')
-  await expect(cards).toHaveCount(12)
-
   const measure = (card: ReturnType<typeof cards.nth>) =>
     card.evaluate((element) => {
       const bounds = element.getBoundingClientRect()
       const actions = element.querySelector('.imaging-actions')
       const actionBounds = actions?.getBoundingClientRect()
+      const overlaySlot = element.querySelector('.overlay-choice')
+      const overlayBounds = overlaySlot?.getBoundingClientRect()
+      const actionRow = element.querySelector('.scan-actions-row')
+      const actionRowBounds = actionRow?.getBoundingClientRect()
       return {
         height: bounds.height,
         top: bounds.top + window.scrollY,
         actionsHeight: actionBounds?.height ?? 0,
         actionsOffset: actionBounds ? actionBounds.top - bounds.top : 0,
+        overlayHeight: overlayBounds?.height ?? 0,
+        actionRowOffset: actionRowBounds
+          ? actionRowBounds.top - bounds.top
+          : 0,
       }
     })
+  const overlayCard = page.locator(
+    '.imaging-card[data-source="N58361_fa"]',
+  ).first()
+  await expect(
+    overlayCard.getByRole('checkbox', {
+      name: 'Include compatible segmentation overlay',
+    }),
+  ).toBeVisible()
+  await overlayCard.evaluate((card) => {
+    const clone = card.cloneNode(true) as HTMLElement
+    clone.dataset.layoutTest = 'placeholder'
+    const slot = clone.querySelector('.overlay-choice')
+    if (!slot) throw new Error('The MRI card has no overlay layout slot.')
+    const placeholder = document.createElement('div')
+    placeholder.className = 'overlay-choice overlay-choice-placeholder'
+    placeholder.setAttribute('aria-hidden', 'true')
+    slot.replaceWith(placeholder)
+    card.after(clone)
+  })
+  const placeholderCard = page.locator(
+    '.imaging-card[data-layout-test="placeholder"]',
+  )
+
+  for (const [width, columns] of [
+    [1440, 3],
+    [800, 2],
+    [390, 1],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 })
+    const gridColumns = await page
+      .locator('.imaging-grid')
+      .evaluate(
+        (grid) => getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+      )
+    expect(gridColumns).toBe(columns)
+
+    const [withOverlay, withoutOverlay] = await Promise.all([
+      measure(overlayCard),
+      measure(placeholderCard),
+    ])
+    expect(withOverlay.overlayHeight).toBeGreaterThan(0)
+    expect(withoutOverlay.overlayHeight).toBe(withOverlay.overlayHeight)
+    expect(withoutOverlay.height).toBe(withOverlay.height)
+    expect(withoutOverlay.actionRowOffset).toBe(withOverlay.actionRowOffset)
+    await expect(
+      placeholderCard.locator('.overlay-choice-placeholder'),
+    ).toHaveAttribute('aria-hidden', 'true')
+  }
+
+  await placeholderCard.evaluate((card) => card.remove())
+  await page.goto('./#/imaging')
+  await ready(page)
+  await expect(cards).toHaveCount(12)
 
   for (const [width, columns] of [
     [1440, 3],

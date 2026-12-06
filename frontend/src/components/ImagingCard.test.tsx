@@ -17,10 +17,6 @@ vi.mock('../data/imagingAvailability', async (importOriginal) => ({
   useViewerMetadata: useViewerMetadataMock,
 }))
 
-vi.mock('./ImagingActions', () => ({
-  ImagingActions: () => <div data-testid="imaging-actions" />,
-}))
-
 const image: ImageRecord = {
   image_id: 'image-1',
   animal_id: 'M1',
@@ -63,7 +59,7 @@ describe('ImagingCard scan information', () => {
   })
 
   it('consolidates recorded and interactive metadata in one collapsed section', () => {
-    render(
+    const { container } = render(
       <MemoryRouter>
         <ImagingCard image={image} images={[image]} />
       </MemoryRouter>,
@@ -74,7 +70,7 @@ describe('ImagingCard scan information', () => {
     ) as HTMLDetailsElement
     expect(scanInformation.open).toBe(false)
     expect(screen.getAllByText('Scan Information')).toHaveLength(1)
-    expect(screen.getByTestId('imaging-actions')).toBeInTheDocument()
+    expect(container.querySelector('.imaging-actions')).toBeInTheDocument()
     expect(
       screen.queryByRole('link', { name: 'View Record' }),
     ).not.toBeInTheDocument()
@@ -127,5 +123,35 @@ describe('ImagingCard scan information', () => {
     fireEvent.click(within(scanInformation).getByText('Scan Information'))
 
     expect(within(scanInformation).getByText('Unavailable')).toBeVisible()
+  })
+
+  it('keeps an inaccessible overlay slot when no compatible segmentation exists', () => {
+    const withoutSegmentation = { ...image, label_image: null }
+    const { container, rerender } = render(
+      <MemoryRouter>
+        <ImagingCard image={image} images={[image]} />
+      </MemoryRouter>,
+    )
+
+    expect(
+      screen.getByRole('checkbox', {
+        name: 'Include compatible segmentation overlay',
+      }),
+    ).toBeInTheDocument()
+
+    rerender(
+      <MemoryRouter>
+        <ImagingCard image={withoutSegmentation} images={[withoutSegmentation]} />
+      </MemoryRouter>,
+    )
+
+    const placeholder = container.querySelector(
+      '.overlay-choice-placeholder',
+    )
+    expect(placeholder).toHaveAttribute('aria-hidden', 'true')
+    expect(
+      placeholder?.querySelector('button, input, a, [tabindex]'),
+    ).toBeNull()
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
   })
 })
