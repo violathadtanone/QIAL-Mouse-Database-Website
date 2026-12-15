@@ -597,10 +597,11 @@ export function Assistant({
         {messages.length === 0 ? (
           <div className="assistant-welcome">
             <span className="eyebrow">RESEARCH DISCOVERY</span>
-            <h3>What would you like to explore?</h3>
+            <h3>Find relevant mouse research records</h3>
             <p>
-              Ask about recorded animal characteristics, imaging, behavior,
-              anatomical measurements, gene comparisons, or analysis results.
+              Use the AI Research Assistant to locate mice based on recorded
+              genetic characteristics, diet, sex, imaging availability,
+              behavioral assessments, and anatomical records.
             </p>
             {!apiBase && (
               <p
@@ -617,7 +618,7 @@ export function Assistant({
               {[
                 'Find APOE ε4 mice with a high-fat diet and available MRI.',
                 'Which animals have both behavior and anatomy records?',
-                'What genes differ between APOE44 and APOE33?',
+                'Find female APOE44 mice with available MRI scans.',
               ].map((question) => (
                 <li key={question}>
                   <button
@@ -641,6 +642,10 @@ export function Assistant({
                 </li>
               ))}
             </ul>
+            <p className="assistant-scientific-note">
+              The Assistant is designed to support research record discovery,
+              not scientific interpretation or statistical analysis.
+            </p>
           </div>
         ) : (
           messages.map((message) => (

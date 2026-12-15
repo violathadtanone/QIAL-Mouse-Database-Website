@@ -284,7 +284,9 @@ describe('global research assistant panel', () => {
       screen.queryByText('I found 125 matching animals. Here is one example.'),
     ).not.toBeInTheDocument()
     expect(
-      screen.getByText('What would you like to explore?'),
+      screen.getByRole('heading', {
+        name: 'Find relevant mouse research records',
+      }),
     ).toBeInTheDocument()
   })
 
@@ -301,9 +303,24 @@ describe('global research assistant panel', () => {
     })
   })
 
-  it('lets researchers edit suggested questions without submitting them', async () => {
+  it('shows mouse record discovery guidance and lets researchers edit suggested questions', async () => {
     renderSite()
     fireEvent.click(screen.getByRole('button', { name: 'AI Assistant' }))
+
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Find relevant mouse research records',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Use the AI Research Assistant to locate mice based on recorded genetic characteristics, diet, sex, imaging availability, behavioral assessments, and anatomical records.',
+      ),
+    ).toBeInTheDocument()
+    const disclaimer = screen.getByText(
+      'The Assistant is designed to support research record discovery, not scientific interpretation or statistical analysis.',
+    )
+    expect(disclaimer).toHaveClass('assistant-scientific-note')
 
     const input = await screen.findByRole('textbox', {
       name: 'Ask about QIAL-DB data',
@@ -312,7 +329,7 @@ describe('global research assistant panel', () => {
     const questions = [
       'Find APOE ε4 mice with a high-fat diet and available MRI.',
       'Which animals have both behavior and anatomy records?',
-      'What genes differ between APOE44 and APOE33?',
+      'Find female APOE44 mice with available MRI scans.',
     ]
 
     for (const question of questions) {
