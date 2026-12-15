@@ -642,10 +642,6 @@ export function Assistant({
                 </li>
               ))}
             </ul>
-            <p className="assistant-scientific-note">
-              The Assistant is designed to support research record discovery,
-              not scientific interpretation or statistical analysis.
-            </p>
           </div>
         ) : (
           messages.map((message) => (

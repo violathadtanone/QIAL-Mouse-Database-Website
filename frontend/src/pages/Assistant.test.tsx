@@ -317,10 +317,11 @@ describe('global research assistant panel', () => {
         'Use the AI Research Assistant to locate mice based on recorded genetic characteristics, diet, sex, imaging availability, behavioral assessments, and anatomical records.',
       ),
     ).toBeInTheDocument()
-    const disclaimer = screen.getByText(
-      'The Assistant is designed to support research record discovery, not scientific interpretation or statistical analysis.',
-    )
-    expect(disclaimer).toHaveClass('assistant-scientific-note')
+    expect(
+      screen.queryByText(
+        'The Assistant is designed to support research record discovery, not scientific interpretation or statistical analysis.',
+      ),
+    ).not.toBeInTheDocument()
 
     const input = await screen.findByRole('textbox', {
       name: 'Ask about QIAL-DB data',
