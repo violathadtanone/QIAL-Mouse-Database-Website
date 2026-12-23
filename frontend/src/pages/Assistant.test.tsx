@@ -1,4 +1,11 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { Link, MemoryRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ImageRecord } from '../types/research'
@@ -322,6 +329,17 @@ describe('global research assistant panel', () => {
         'The Assistant is designed to support research record discovery, not scientific interpretation or statistical analysis.',
       ),
     ).not.toBeInTheDocument()
+    const availabilityNotice = document.querySelector(
+      '.assistant-welcome .assistant-scientific-note',
+    )
+    expect(availabilityNotice).toHaveTextContent(
+      'This AI Research Assistant is an academic prototype and is not maintained 24/7. Temporary service or database disruptions may occur. For assistance, please contact viola.thadtanone@duke.edu.',
+    )
+    expect(
+      within(availabilityNotice as HTMLElement).getByRole('link', {
+        name: 'viola.thadtanone@duke.edu',
+      }),
+    ).toHaveAttribute('href', 'mailto:viola.thadtanone@duke.edu')
 
     const input = await screen.findByRole('textbox', {
       name: 'Ask about QIAL-DB data',
@@ -410,7 +428,7 @@ describe('global research assistant panel', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('surfaces request failures and removes the waiting state', async () => {
+  it('preserves specific HTTP request failures and removes the waiting state', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL) =>
@@ -434,19 +452,88 @@ describe('global research assistant panel', () => {
     fireEvent.change(message, { target: { value: 'Find female mice' } })
     fireEvent.submit(message.closest('form')!)
 
-    expect(
-      await screen.findByRole('alert', {
-        name: '',
-      }),
-    ).toHaveTextContent(
-      'The research request failed (HTTP 503). The service is temporarily unavailable. Check the connection or try a narrower question.',
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(
+      'The research request failed (HTTP 503). The service is temporarily unavailable.',
     )
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
     expect(
       screen.getByRole('article', { name: 'Assistant response' }),
     ).toHaveTextContent('HTTP 503')
     expect(
       screen.queryByText('Searching research data...'),
     ).not.toBeInTheDocument()
+  })
+
+  it.each([
+    [429, 'Rate limit exceeded.'],
+    [422, 'The request is invalid.'],
+  ])('preserves specific HTTP %i error details', async (status, detail) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) =>
+        String(input).endsWith('/health')
+          ? new Response(JSON.stringify({ status: 'ok' }), {
+              headers: { 'Content-Type': 'application/json' },
+            })
+          : new Response(JSON.stringify({ detail }), {
+              status,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+      ),
+    )
+    renderSite()
+    fireEvent.click(screen.getByRole('button', { name: 'AI Assistant' }))
+    const message = screen.getByRole('textbox', {
+      name: 'Ask about QIAL-DB data',
+    })
+    fireEvent.change(message, { target: { value: 'Find female mice' } })
+    fireEvent.submit(message.closest('form')!)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      `The research request failed (HTTP ${status}). ${detail}`,
+    )
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+  })
+
+  it('shows a single linked service-disruption message for connectivity failures', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).endsWith('/health')) {
+          return new Response(JSON.stringify({ status: 'ok' }), {
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        throw new TypeError('Failed to fetch')
+      }),
+    )
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    renderSite()
+    fireEvent.click(screen.getByRole('button', { name: 'AI Assistant' }))
+    const message = screen.getByRole('textbox', {
+      name: 'Ask about QIAL-DB data',
+    })
+    fireEvent.change(message, { target: { value: 'Find female mice' } })
+    fireEvent.submit(message.closest('form')!)
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(
+      'The AI Research Assistant may be temporarily unavailable due to a service or database disruption. This is an academic prototype and is not maintained 24/7. Please try again later or contact viola.thadtanone@duke.edu for assistance.',
+    )
+    expect(
+      within(alert).getByRole('link', {
+        name: 'viola.thadtanone@duke.edu',
+      }),
+    ).toHaveAttribute('href', 'mailto:viola.thadtanone@duke.edu')
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    expect(alert).not.toHaveTextContent('Failed to fetch')
+    expect(screen.getAllByRole('article', { name: 'Assistant response' })).toHaveLength(1)
+    expect(consoleError).toHaveBeenCalledWith(
+      'Assistant request failed:',
+      expect.objectContaining({ message: 'Failed to fetch' }),
+    )
+    consoleError.mockRestore()
   })
 
   it('shows a timeout instead of silently abandoning a slow request', async () => {
@@ -480,11 +567,9 @@ describe('global research assistant panel', () => {
       })
 
       expect(
-        screen.getByRole('article', { name: 'Assistant response' }),
-      ).toHaveTextContent('The research request timed out.')
-      expect(screen.getByRole('alert')).toHaveTextContent(
-        'The research request timed out. Please try again or narrow the question. Check the connection or try a narrower question.',
-      )
+        screen.getByRole('alert'),
+      ).toHaveTextContent('The research request timed out. Please try again or narrow the question.')
+      expect(screen.getAllByRole('alert')).toHaveLength(1)
       expect(
         screen.queryByText('Searching research data...'),
       ).not.toBeInTheDocument()

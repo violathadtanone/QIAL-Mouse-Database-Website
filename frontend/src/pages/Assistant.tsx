@@ -347,7 +347,6 @@ export function Assistant({
   const [draft, setDraft] = useState('')
   const [pending, setPending] = useState(false)
   const [expanded, setExpanded] = useState(false)
-  const [requestError, setRequestError] = useState('')
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const conversationRef = useRef<HTMLDivElement>(null)
@@ -399,7 +398,6 @@ export function Assistant({
     controllerRef.current = null
     requestPendingRef.current = false
     setPending(false)
-    setRequestError('')
     setDraft('')
     setConversationId(null)
     setMessages([])
@@ -436,7 +434,6 @@ export function Assistant({
     ])
     setDraft('')
     setPending(true)
-    setRequestError('')
 
     try {
       const response = await fetch(`${apiBase}/research/chat`, {
@@ -494,19 +491,21 @@ export function Assistant({
       if (controller.signal.aborted && !timedOut) {
         return
       }
-      const message = timedOut
+      console.error('Assistant request failed:', error)
+      const errorMessage = timedOut
         ? 'The research request timed out. Please try again or narrow the question.'
-        : error instanceof Error
-          ? error.message
-          : 'An unexpected error occurred while contacting the research API.'
+        : error instanceof TypeError
+          ? 'The AI Research Assistant may be temporarily unavailable due to a service or database disruption. This is an academic prototype and is not maintained 24/7. Please try again later or contact [viola.thadtanone@duke.edu](mailto:viola.thadtanone@duke.edu) for assistance.'
+          : error instanceof Error
+            ? error.message
+            : 'An unexpected error occurred while contacting the research API.'
       if (error instanceof TypeError) setApiStatus('unavailable')
-      setRequestError(message)
       setMessages((current) => [
         ...current,
         {
           id: `${Date.now()}-assistant-error`,
           role: 'assistant',
-          content: `I could not complete that request. ${message}`,
+          content: errorMessage,
           isError: true,
         },
       ])
@@ -642,6 +641,15 @@ export function Assistant({
                 </li>
               ))}
             </ul>
+            <p className="assistant-scientific-note">
+              This AI Research Assistant is an academic prototype and is not
+              maintained 24/7. Temporary service or database disruptions may
+              occur. For assistance, please contact{' '}
+              <a href="mailto:viola.thadtanone@duke.edu">
+                viola.thadtanone@duke.edu
+              </a>
+              .
+            </p>
           </div>
         ) : (
           messages.map((message) => (
@@ -671,7 +679,30 @@ export function Assistant({
                   </ReactMarkdown>
                 </div>
               ) : (
-                <p className="assistant-message-text">{message.content}</p>
+                <div
+                  className="assistant-message-text is-markdown"
+                  role={message.isError ? 'alert' : undefined}
+                >
+                  {message.isError ? (
+                    <ReactMarkdown
+                      skipHtml
+                      urlTransform={safeMarkdownUrl}
+                      components={{
+                        a: ({ href, children }) =>
+                          href ? (
+                            <a href={href}>{children}</a>
+                          ) : (
+                            <span>{children}</span>
+                          ),
+                        img: () => null,
+                      }}
+                    >
+                      {message.content}
+                    </ReactMarkdown>
+                  ) : (
+                    message.content
+                  )}
+                </div>
               )}
               {message.response && (
                 <AssistantResponseDetails response={message.response} />
@@ -689,11 +720,6 @@ export function Assistant({
                 take a moment.
               </span>
             </span>
-          </p>
-        )}
-        {requestError && (
-          <p className="assistant-request-error" role="alert">
-            {requestError} Check the connection or try a narrower question.
           </p>
         )}
         <span className="assistant-scroll-anchor" />
